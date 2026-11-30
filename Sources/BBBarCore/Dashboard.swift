@@ -260,6 +260,15 @@ public final class Dashboard: ObservableObject {
         await Task { await self.performRefresh(manual: manual) }.value
     }
 
+    /// Фоновое обновление на iPhone: автоматическое (отказы во входе не трогает) и ждёт конца,
+    /// даже если обновление уже шло — чтобы iOS не усыпила приложение на полпути.
+    public func refreshAndWait() async {
+        await refresh(manual: false)
+        while isRefreshing {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
     private func performRefresh(manual: Bool) async {
         guard !isRefreshing else {
             // Точку добавили во время обновления — обновим ещё раз сразу после.

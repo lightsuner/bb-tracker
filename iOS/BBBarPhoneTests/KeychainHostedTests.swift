@@ -31,6 +31,39 @@ struct KeychainHostedTests {
         #expect(try KeychainStore.loadAll(account: account) == [:])
     }
 
+    @Test("Старая запись паролей становится доступной после первой разблокировки (для фона)")
+    func accessibilityUpgrade() throws {
+        let account = "tests-\(UUID().uuidString)"
+        defer { try? KeychainStore.delete(account: account) }
+        let id = UUID()
+        // Как сохраняли раньше: только при разблокированном экране.
+        let raw = try JSONEncoder().encode([id.uuidString: "old"])
+        let add: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: KeychainStore.service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: raw,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]
+        #expect(SecItemAdd(add as CFDictionary, nil) == errSecSuccess)
+
+        let store = PointStore(defaults: makeDefaults(), passwordStorage: .keychain(account: account))
+        #expect(try store.password(for: id) == "old")
+
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: KeychainStore.service,
+            kSecAttrAccount as String: account,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var result: AnyObject?
+        #expect(SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess)
+        let accessible = (result as? [String: Any])?[kSecAttrAccessible as String] as? String
+        #expect(accessible == kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String)
+        #expect(try KeychainStore.loadAll(account: account) == [id: "old"])   // пароль не потерялся
+    }
+
     @Test("Отказ во входе и пароль переживают перезапуск")
     func rejectionSurvivesRelaunch() throws {
         let account = "tests-\(UUID().uuidString)"

@@ -20,9 +20,12 @@ struct BBBarPhoneApp: App {
         _store = StateObject(wrappedValue: store)
         let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
         _dashboard = StateObject(wrappedValue: dashboard)
-        // Виджет — только с настоящими данными: тестовые режимы его не трогают.
+        // Виджет и фоновое обновление — только с настоящими данными: тестовые режимы их не трогают.
         if !isMock && !testServer {
-            Self.widgetBridge = WidgetBridge(dashboard: dashboard)
+            let bridge = WidgetBridge(dashboard: dashboard)
+            Self.widgetBridge = bridge
+            BackgroundRefresher.dashboard = dashboard
+            BackgroundRefresher.widgetBridge = bridge
         }
     }
 
@@ -41,9 +44,14 @@ struct BBBarPhoneApp: App {
             // Это автоматическое обновление: после отказа во входе оно MoMa не трогает.
             switch phase {
             case .active: dashboard.resume()
-            case .background: dashboard.pause()
+            case .background:
+                dashboard.pause()
+                BackgroundRefresher.schedule()
             default: break
             }
+        }
+        .backgroundTask(.appRefresh(BackgroundRefresh.taskIdentifier)) {
+            await BackgroundRefresher.run()
         }
     }
 }

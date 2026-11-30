@@ -93,11 +93,15 @@ public final class PointStore: ObservableObject {
         if let keychainFailure { throw keychainFailure }
         do {
             let all = try KeychainStore.loadAll(service: service, account: account) ?? [:]
-            if !all.isEmpty { KeychainStore.refreshLabelIfNeeded(all, service: service, account: account) }
+            if !all.isEmpty {
+                KeychainStore.refreshLabelIfNeeded(all, service: service, account: account)
+                KeychainStore.upgradeAccessibility(service: service, account: account)
+            }
             passwords = all
             return all
         } catch {
-            keychainFailure = error
+            // Телефон ещё не разблокировали после включения — попробуем при следующем обновлении сами.
+            if !KeychainStore.isTransient(error) { keychainFailure = error }
             throw error
         }
     }

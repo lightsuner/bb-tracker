@@ -10,19 +10,26 @@ import WidgetKit
 final class WidgetBridge {
     private var cancellable: AnyCancellable?
     private var lastSaved: SharedSummary?
+    private weak var dashboard: Dashboard?
+    private let store: SharedSummaryStore?
 
     init(dashboard: Dashboard, store: SharedSummaryStore? = SharedSummaryStore.shared()) {
-        guard let store else { return }
+        self.dashboard = dashboard
+        self.store = store
+        guard store != nil else { return }
         cancellable = dashboard.objectWillChange
             .merge(with: dashboard.store.objectWillChange)
             .debounce(for: .seconds(1), scheduler: RunLoop.main)
-            .sink { [weak self, weak dashboard] _ in
-                guard let self, let dashboard, dashboard.lastRefresh != nil, !dashboard.isRefreshing else { return }
-                let summary = SharedSummary(dashboard: dashboard)
-                guard summary != self.lastSaved else { return }
-                self.lastSaved = summary
-                store.save(summary)
-                WidgetCenter.shared.reloadAllTimelines()
-            }
+            .sink { [weak self] _ in self?.saveNow() }
+    }
+
+    /// Сохранить сводку сейчас (после фонового обновления ждать задержку некогда).
+    func saveNow() {
+        guard let store, let dashboard, dashboard.lastRefresh != nil, !dashboard.isRefreshing else { return }
+        let summary = SharedSummary(dashboard: dashboard)
+        guard summary != lastSaved else { return }
+        lastSaved = summary
+        store.save(summary)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }

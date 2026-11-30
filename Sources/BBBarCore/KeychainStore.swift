@@ -39,6 +39,33 @@ public enum KeychainStore {
         try setData(try JSONEncoder().encode(raw), service: service, account: account)
     }
 
+    /// Когда пароли можно читать. iPhone: после первой разблокировки после включения — иначе фоновое
+    /// обновление при заблокированном экране их не прочитает. Mac: пока сеанс разблокирован.
+    /// В обоих случаях — только на этом устройстве, без синхронизации.
+    public static var passwordAccessibility: CFString {
+        #if os(iOS)
+        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #else
+        kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #endif
+    }
+
+    /// iPhone: перевести старую запись (сохранённую до фонового обновления) на `passwordAccessibility`.
+    /// Секрет не читается и не меняется. На Mac ничего не делает.
+    public static func upgradeAccessibility(service: String = service, account: String = credentialsAccount) {
+        #if os(iOS)
+        SecItemUpdate(baseQuery(service, account) as CFDictionary,
+                      [kSecAttrAccessible as String: passwordAccessibility] as CFDictionary)
+        #endif
+    }
+
+    /// Доступ к Keychain временно невозможен (iPhone заблокирован после включения) — это не отказ,
+    /// можно попробовать снова позже без ручного «Обновить».
+    public static func isTransient(_ error: Error) -> Bool {
+        if case KeychainError.unexpectedStatus(let status) = error { return status == errSecInteractionNotAllowed }
+        return false
+    }
+
     // MARK: - Низкий уровень
 
     private static func baseQuery(_ service: String, _ account: String) -> [String: Any] {
@@ -56,7 +83,7 @@ public enum KeychainStore {
         guard status == errSecItemNotFound else { throw KeychainError.unexpectedStatus(status) }
 
         query[kSecValueData as String] = data
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        query[kSecAttrAccessible as String] = passwordAccessibility
         query[kSecAttrLabel as String] = itemLabel
         let addStatus = SecItemAdd(query as CFDictionary, nil)
         guard addStatus == errSecSuccess else { throw KeychainError.unexpectedStatus(addStatus) }

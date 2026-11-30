@@ -31,13 +31,22 @@ public struct SummaryWidgetView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                monthPill
+                header
                 Spacer(minLength: 0)
                 Text("Откройте BB Tracker, чтобы загрузить данные")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Иконка приложения перед месяцем — сразу видно, чей это виджет.
+    private var header: some View {
+        HStack(alignment: .center, spacing: 6) {
+            AppIconBadge(size: 20)
+            monthPill
+            Spacer(minLength: 0)
         }
     }
 
@@ -53,17 +62,19 @@ public struct SummaryWidgetView: View {
     private func totals(_ summary: SharedSummary) -> some View {
         let stale = summary.isStale(now: now)
         return VStack(alignment: .leading, spacing: 2) {
-            monthPill
+            // Месяц и иконка сверху, сумма — по центру по вертикали, время обновления снизу.
+            header
             Spacer(minLength: 0)
-            Text("Ваша прибыль")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
             Text(summary.total.map(Money.eurCentsPlain) ?? "—")
                 .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .foregroundStyle(stale ? Color.secondary : Money.color(summary.total ?? 0, scale: summary.totalScale))
                 .privacySensitive()
+            Text("ваша прибыль")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
             Text(updatedText(summary, stale: stale))
                 .font(.caption2)
                 .foregroundStyle(stale ? Palette.negativeText : .secondary)
@@ -130,5 +141,29 @@ extension SharedSummary {
             pointCount: 3,
             updatedAt: Date()
         )
+    }
+}
+
+/// Иконка BB Tracker (как у приложения): белая чашка на коричневом градиенте. Рисуется кодом —
+/// одинаково в приложении, виджете и тестах, без картинок в ресурсах.
+public struct AppIconBadge: View {
+    let size: CGFloat
+
+    public init(size: CGFloat = 20) {
+        self.size = size
+    }
+
+    public var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+            .fill(LinearGradient(
+                colors: [Color(red: 0.55, green: 0.33, blue: 0.20), Color(red: 0.30, green: 0.17, blue: 0.10)],
+                startPoint: .top, endPoint: .bottom))
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: "cup.and.saucer.fill")
+                    .font(.system(size: size * 0.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.95))
+            )
+            .accessibilityLabel("BB Tracker")
     }
 }

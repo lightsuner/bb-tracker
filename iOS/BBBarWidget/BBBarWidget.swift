@@ -45,7 +45,7 @@ struct SummaryWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Ваша прибыль")
-        .description("Прибыль за текущий месяц по всем точкам. Обновляется, когда открываете BB Tracker.")
+        .description("Прибыль за текущий месяц по всем точкам. Обновляется при открытии BB Tracker и в фоне.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
