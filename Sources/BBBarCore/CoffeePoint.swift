@@ -1,6 +1,6 @@
 import Foundation
 
-/// Кофе-точка = один аккаунт MOMA = одна инвест-группа.
+/// Кофе-точка = один аккаунт MoMa = одна инвест-группа.
 /// Пароль здесь не хранится: он лежит в Keychain под ключом `id`.
 public struct CoffeePoint: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID

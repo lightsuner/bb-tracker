@@ -1,4 +1,4 @@
-import MomaCore
+import BBBarCore
 import SwiftUI
 
 struct SettingsView: View {
@@ -117,7 +117,7 @@ struct SettingsView: View {
     }
 }
 
-/// Форма добавления и изменения точки. Сохраняет только после успешного входа в MOMA.
+/// Форма добавления и изменения точки. Сохраняет только после успешного входа в MoMa.
 struct PointFormView: View {
     let existing: CoffeePoint?
 
@@ -140,9 +140,9 @@ struct PointFormView: View {
 
             Form {
                 TextField("Название", text: $name)
-                TextField("Логин MOMA", text: $username)
+                TextField("Логин MoMa", text: $username)
                     .textContentType(.username)
-                SecureField("Пароль MOMA", text: $password, prompt: Text(isNew ? "" : "оставить прежний"))
+                SecureField("Пароль MoMa", text: $password, prompt: Text(isNew ? "" : "оставить прежний"))
                     .textContentType(.password)
                 TextField("Порог, € в месяц", value: $threshold, format: .number)
                 TextField("Ваша доля, %", value: $sharePercent, format: .number)
@@ -211,7 +211,7 @@ struct PointFormView: View {
         do {
             if needsLoginCheck {
                 let pass = password.isEmpty ? (try store.password(for: point.id) ?? "") : password
-                try await MomaClient(username: point.username, password: pass).signIn()
+                try await MoMaClient(username: point.username, password: pass).signIn()
             }
             try store.upsert(point, password: password.isEmpty ? nil : password)
             password = ""

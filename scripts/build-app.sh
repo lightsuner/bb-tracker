@@ -51,7 +51,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 # Подпись. По умолчанию — локальный сертификат «BBBar Local Signing» из Keychain (если есть):
-# подпись не меняется между сборками, и Keychain не спрашивает доступ к паролям после каждой пересборки.
+# подпись стабильна, но без Team ID Keychain всё равно один раз спрашивает доступ после каждой пересборки
+# (запись привязана к cdhash сборки). Без запроса — только подпись с Team ID (Apple Development).
 # Без сертификата — ad-hoc. Для раздачи другим нужна подпись Developer ID + нотаризация.
 SIGN_IDENTITY="${SIGN_IDENTITY:-BBBar Local Signing}"
 if security find-certificate -c "$SIGN_IDENTITY" >/dev/null 2>&1; then

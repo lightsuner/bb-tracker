@@ -1,5 +1,5 @@
 import Foundation
-import MomaCore
+import BBBarCore
 
 /// Список точек в UserDefaults (без паролей) + пароли в Keychain.
 /// Пароли читаются из Keychain один раз за запуск и дальше берутся из памяти.
@@ -23,20 +23,9 @@ final class PointStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        Self.migrateFromMomaBar(into: defaults)
         let saved = defaults.double(forKey: coefficientKey)
         profitPerEuro = saved > 0 ? saved : ProfitFormula.defaultProfitPerEuro
         load()
-    }
-
-    /// Первая версия называлась MomaBar (com.moma.bar). Переносим её точки и коэффициент один раз.
-    private static func migrateFromMomaBar(into defaults: UserDefaults) {
-        guard defaults === UserDefaults.standard,
-              defaults.data(forKey: "points.v1") == nil,
-              let old = UserDefaults(suiteName: "com.moma.bar") else { return }
-        if let points = old.data(forKey: "points.v1") { defaults.set(points, forKey: "points.v1") }
-        let coefficient = old.double(forKey: "profitPerEuro")
-        if coefficient > 0 { defaults.set(coefficient, forKey: "profitPerEuro") }
     }
 
     private func load() {
@@ -53,7 +42,7 @@ final class PointStore: ObservableObject {
 
     // MARK: - Пароли
 
-    /// Читает все пароли одной записью. Если записи ещё нет — переносит отдельные записи первой версии.
+    /// Читает все пароли одной записью.
     private func loadedPasswords() throws -> [UUID: String] {
         if let passwords { return passwords }
         guard usesKeychain else { passwords = [:]; return [:] }
@@ -73,17 +62,12 @@ final class PointStore: ObservableObject {
 
     private func readPasswordsFromKeychain() throws -> [UUID: String] {
         if let all = try KeychainStore.loadAll() {
+            KeychainStore.refreshLabelIfNeeded(all)
             passwords = all
             return all
         }
-        var migrated: [UUID: String] = [:]
-        for point in points where KeychainStore.hasPassword(for: point.id) {
-            if let value = try KeychainStore.password(for: point.id) { migrated[point.id] = value }
-        }
-        try KeychainStore.saveAll(migrated)
-        for id in migrated.keys { try? KeychainStore.deletePassword(for: id) }
-        passwords = migrated
-        return migrated
+        passwords = [:]
+        return [:]
     }
 
     private func storePasswords(_ updated: [UUID: String]) throws {

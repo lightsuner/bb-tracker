@@ -1,4 +1,4 @@
-import MomaCore
+import BBBarCore
 import SwiftUI
 
 /// Компактная карточка точки в меню строки меню.
@@ -49,9 +49,9 @@ struct PointCardView: View {
             }
             Spacer()
             if let s = snapshot {
-                Text(Money.signedEur(s.estimate.share))
+                Text(Money.signedEurCents(s.estimate.share))
                     .font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(Money.color(s.estimate.share))
+                    .foregroundStyle(Money.color(s.estimate.share, scale: .point(point)))
                     .help("Ваши \(Money.percent(point.sharePercent)) от прибыли точки за месяц")
             }
         }

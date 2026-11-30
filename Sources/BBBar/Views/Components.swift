@@ -1,4 +1,4 @@
-import MomaCore
+import BBBarCore
 import SwiftUI
 
 /// Полоса выручки с засечкой порога. Геометрия — `ThresholdBarLayout`:
@@ -37,7 +37,7 @@ struct ThresholdBar: View {
     }
 }
 
-/// Индикатор входа в MOMA: зелёный — вход прошёл, красный — отклонён, серый — нет данных для входа или ещё не проверяли.
+/// Индикатор входа в MoMa: зелёный — вход прошёл, красный — отклонён, серый — нет данных для входа или ещё не проверяли.
 struct AuthDot: View {
     let status: AuthStatus
 
@@ -59,7 +59,7 @@ struct AuthDot: View {
 
     private var help: String {
         switch status {
-        case .ok: return "Вход в MOMA прошёл"
+        case .ok: return "Вход в MoMa прошёл"
         case .rejected(let message): return message
         case .noCredentials: return "Нет логина или пароля"
         case .unknown: return "Вход ещё не проверялся"

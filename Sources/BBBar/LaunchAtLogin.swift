@@ -11,6 +11,8 @@ final class LaunchAtLogin: ObservableObject {
     @Published private(set) var lastError: String?
 
     private static let initializedKey = "launchAtLogin.initialized"
+    /// Где лежало приложение, когда объект входа регистрировали.
+    private static let pathKey = "launchAtLogin.bundlePath"
 
     init() {
         refresh()
@@ -26,6 +28,7 @@ final class LaunchAtLogin: ObservableObject {
         do {
             if enabled {
                 try SMAppService.mainApp.register()
+                UserDefaults.standard.set(Bundle.main.bundlePath, forKey: Self.pathKey)
             } else {
                 try SMAppService.mainApp.unregister()
             }
@@ -36,11 +39,20 @@ final class LaunchAtLogin: ObservableObject {
         refresh()
     }
 
-    /// При самом первом запуске включаем автозапуск; если пользователь потом выключит — не трогаем.
-    func enableOnFirstLaunch(defaults: UserDefaults = .standard) {
-        guard !defaults.bool(forKey: Self.initializedKey) else { return }
-        defaults.set(true, forKey: Self.initializedKey)
-        if !isEnabled { set(true) }
+    /// При каждом обычном запуске:
+    /// - при самом первом — включаем автозапуск (если пользователь потом выключит — не трогаем);
+    /// - если приложение переложили (например, из build/ в /Applications) — перерегистрируем объект входа
+    ///   на текущее место, чтобы при входе в систему запускалась именно эта копия.
+    func syncOnLaunch(defaults: UserDefaults = .standard) {
+        guard defaults.bool(forKey: Self.initializedKey) else {
+            defaults.set(true, forKey: Self.initializedKey)
+            if !isEnabled { set(true) }
+            return
+        }
+        let current = Bundle.main.bundlePath
+        guard isEnabled, defaults.string(forKey: Self.pathKey) != current else { return }
+        try? SMAppService.mainApp.unregister()
+        set(true)
     }
 
     func openLoginItemsSettings() {

@@ -8,15 +8,15 @@ let package = Package(
         .executable(name: "BBBar", targets: ["BBBar"]),
     ],
     targets: [
-        // Логика без интерфейса: модели, клиент MOMA, курсы, формула, Keychain.
-        .target(name: "MomaCore", path: "Sources/MomaCore"),
+        // Логика без интерфейса: модели, клиент MoMa, курсы, формула, Keychain.
+        .target(name: "BBBarCore", path: "Sources/BBBarCore"),
         // Приложение в строке меню.
-        .executableTarget(name: "BBBar", dependencies: ["MomaCore"], path: "Sources/BBBar"),
-        // Самопроверки без XCTest (работают и с Command Line Tools): swift run MomaChecks
+        .executableTarget(name: "BBBar", dependencies: ["BBBarCore"], path: "Sources/BBBar"),
+        // Самопроверки без XCTest (работают и с Command Line Tools): swift run BBBarChecks
         .executableTarget(
-            name: "MomaChecks",
-            dependencies: ["MomaCore"],
-            path: "Sources/MomaChecks",
+            name: "BBBarChecks",
+            dependencies: ["BBBarCore"],
+            path: "Sources/BBBarChecks",
             resources: [.copy("get_dashboard_sales_table.json"), .copy("get_dashboard_active_machines_boxes.json")]
         ),
     ]

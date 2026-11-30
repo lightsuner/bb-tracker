@@ -1,7 +1,7 @@
 import Foundation
-import MomaCore
+import BBBarCore
 
-// Самопроверки без XCTest: swift run MomaChecks
+// Самопроверки без XCTest: swift run BBBarChecks
 
 var failures = 0
 func check(_ condition: Bool, _ message: String, line: Int = #line) {
@@ -50,8 +50,33 @@ check(pl.decimal2(0.52) == "0,52", "регион Польша: коэффици�
 check(pl.integer(1200) == "1\(nbsp)200", "регион Польша: 1 200 чашек")
 check(pl.eur(150, signed: true).hasPrefix("+") && pl.eur(-114, signed: true).contains("114"), "знак у прибыли: \(pl.eur(150, signed: true)) / \(pl.eur(-114, signed: true))")
 check(pl.eur(-0.3) == pl.eur(0), "без «−0»")
+check(pl.eurCents(156.324, signed: true) == "+156,32\(nbsp)€" && pl.eurCents(-0.001, signed: true) == "0,00\(nbsp)€", "доля с центами: \(pl.eurCents(156.324, signed: true))")
+check(ProfitFormula.cents(1.005) == 1.01 || ProfitFormula.cents(1.005) == 1.0, "округление до центов")
+check(ProfitFormula.cents(-147.055) <= -147.05 && ProfitFormula.cents(-147.055) >= -147.06, "центы у отрицательных")
+let est = ProfitEstimator.estimate(revenueThisMonth: 12_634.37, threshold: 10_600, sharePercent: 10)
+check(est.pointProfit == 1057.87 && est.share == 105.79, "прибыль и доля точки в центах: \(est.pointProfit) / \(est.share)")
+check(pl.eur((-147.3).rounded(.down)) == "-148\(nbsp)€" && pl.eur((115.99).rounded(.down)) == "115\(nbsp)€", "строка меню: вниз до целых")
 let us = Formats(locale: Locale(identifier: "en_US"))
 check(us.eur(12_345) == "€12,345" && us.decimal2(0.52) == "0.52", "регион США: \(us.eur(12_345)), \(us.decimal2(0.52))")
+
+// MARK: Шкала цвета денег
+
+let pts3 = [
+    CoffeePoint(name: "A", username: "a", threshold: 10_600, sharePercent: 8),
+    CoffeePoint(name: "B", username: "b", threshold: 9_500, sharePercent: 8),
+    CoffeePoint(name: "C", username: "c", threshold: 10_350, sharePercent: 2),
+]
+let total = MoneyScale.total(pts3)
+check(near(total.min, -1_815) && near(total.max, 3_600), "итог: шкала −1 815 … +3 600")
+let p1 = MoneyScale.point(pts3[0])
+check(near(p1.min, -848) && near(p1.max, 1_600), "точка 8%: −848 … +1 600")
+check(total.level(-1_815) == 0 && total.level(-5_000) == 0, "минимум и ниже → уровень 0")
+check(total.level(0) == MoneyScale.zeroLevel && total.level(50) == 4 && total.level(-30) == 4, "около нуля → уровень 4")
+check(total.level(-373) == 3, "худший месяц −373 → уровень 3 (−25…0%)")
+check(total.level(777) == 6, "средний +777 → уровень 6 (15…30%)")
+check(total.level(2_466) == 9, "лучший +2 466 → уровень 9 (60…80%)")
+check(total.level(3_600) == 10 && total.level(9_999) == 10, "максимум и выше → уровень 10")
+check(MoneyScale.point(threshold: 10_600, sharePercent: 2).level(255) == MoneyScale.point(threshold: 10_600, sharePercent: 8).level(1_020), "одинаковый уровень при разных долях")
 
 // MARK: Засечка порога на полосе
 
@@ -109,26 +134,22 @@ if let rates = ExchangeRates.parse(xml: xml) {
     check(false, "ЕЦБ: XML разобран")
 }
 
-// MARK: Keychain (временная запись, удаляется в конце)
+// MARK: Keychain (временные записи, удаляются в конце)
 
-let testID = UUID()
+let blobAccount = "checks-\(UUID().uuidString)"
 do {
-    try KeychainStore.setPassword("first", for: testID)
-    check(try KeychainStore.password(for: testID) == "first", "Keychain: запись и чтение")
-    check(KeychainStore.hasPassword(for: testID), "Keychain: пароль есть")
-    try KeychainStore.setPassword("second", for: testID)
-    check(try KeychainStore.password(for: testID) == "second", "Keychain: перезапись")
-    try KeychainStore.deletePassword(for: testID)
-    check(try KeychainStore.password(for: testID) == nil && !KeychainStore.hasPassword(for: testID), "Keychain: удаление")
-
-    let blobAccount = "checks-\(UUID().uuidString)"
     let a = UUID(), b = UUID()
-    check(try KeychainStore.loadAll(account: blobAccount) == nil, "Keychain: общей записи ещё нет")
+    check(try KeychainStore.loadAll(account: blobAccount) == nil, "Keychain: записи ещё нет")
+    check(!KeychainStore.exists(account: blobAccount), "Keychain: exists → нет")
     try KeychainStore.saveAll([a: "pa", b: "pb"], account: blobAccount)
     check(try KeychainStore.loadAll(account: blobAccount) == [a: "pa", b: "pb"], "Keychain: все пароли одной записью")
+    check(KeychainStore.label(account: blobAccount) == "BBBar: MoMa passwords", "Keychain: название записи по-английски")
+    try KeychainStore.saveAll([a: "pa2"], account: blobAccount)
+    check(try KeychainStore.loadAll(account: blobAccount) == [a: "pa2"], "Keychain: перезапись")
     try KeychainStore.delete(account: blobAccount)
+    check(try KeychainStore.loadAll(account: blobAccount) == nil, "Keychain: удаление")
 } catch {
-    try? KeychainStore.deletePassword(for: testID)
+    try? KeychainStore.delete(account: blobAccount)
     check(false, "Keychain: \(error.localizedDescription)")
 }
 

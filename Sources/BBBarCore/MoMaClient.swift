@@ -1,19 +1,19 @@
 import Foundation
 
-public enum MomaError: LocalizedError, Equatable {
+public enum MoMaError: LocalizedError, Equatable {
     case signInFailed(String)
     case noToken
     case http(path: String, status: Int, body: String)
     case badResponse(String)
 
-    public static let signInPrefix = "Не удалось войти в MOMA"
+    public static let signInPrefix = "Не удалось войти в MoMa"
 
     public var errorDescription: String? {
         switch self {
         case .signInFailed(let detail): return "\(Self.signInPrefix):\n\(detail)"
-        case .noToken: return "MOMA ответил на вход, но без токена"
+        case .noToken: return "MoMa ответил на вход, но без токена"
         case .http(let path, let status, let body): return "\(path): HTTP \(status) \(body)"
-        case .badResponse(let detail): return "Непонятный ответ MOMA: \(detail)"
+        case .badResponse(let detail): return "Непонятный ответ MoMa: \(detail)"
         }
     }
 }
@@ -30,9 +30,9 @@ public struct DashboardData: Sendable {
     }
 }
 
-/// Клиент Nayax MOMA для одного аккаунта. Протокол — ../moma/SPECIFICATION.md, раздел 6.
+/// Клиент MoMa для одного аккаунта. Протокол — docs/moma/tui-spec.md, раздел 6.
 /// Токены живут только в памяти.
-public actor MomaClient {
+public actor MoMaClient {
     public static let defaultBaseURL = URL(string: "https://moma-api.nayax.com")!
     /// Варианты входа по порядку. Основной путь из APK — /v1/auth/signin; имя поля в теле точно не известно.
     /// Удачный вариант запоминается, чтобы не слать лишних неудачных входов.
@@ -59,7 +59,7 @@ public actor MomaClient {
     private var layoutTask: Task<[Int: WidgetParsing.WidgetLayout], Never>?
     private var workingRoute: (path: String, field: String)?
 
-    public init(username: String, password: String, baseURL: URL = MomaClient.defaultBaseURL, session: URLSession = .shared) {
+    public init(username: String, password: String, baseURL: URL = MoMaClient.defaultBaseURL, session: URLSession = .shared) {
         self.username = username
         self.password = password
         self.baseURL = baseURL
@@ -85,7 +85,7 @@ public actor MomaClient {
             // Сервер упал — дальше перебирать бессмысленно.
             if status >= 500 { break }
         }
-        throw MomaError.signInFailed(attempts.joined(separator: "\n"))
+        throw MoMaError.signInFailed(attempts.joined(separator: "\n"))
     }
 
     private func renew() async -> Bool {
@@ -110,7 +110,7 @@ public actor MomaClient {
     private func applySession(from data: Data) throws {
         let json = try? JSONSerialization.jsonObject(with: data)
         guard let token = Self.findString(in: json, keys: ["token", "accesstoken", "access_token"]) else {
-            throw MomaError.noToken
+            throw MoMaError.noToken
         }
         accessToken = token
         if let refresh = Self.findString(in: json, keys: ["refreshtoken", "refresh_token"]) {
@@ -135,7 +135,7 @@ public actor MomaClient {
         async let salesJSON = fetchWidget(Self.widgetSales)
         let (m, s) = try await (machinesJSON, salesJSON)
         guard let sales = WidgetParsing.salesSummary(from: s) else {
-            throw MomaError.badResponse("виджет \(Self.widgetSales) без строк продаж")
+            throw MoMaError.badResponse("виджет \(Self.widgetSales) без строк продаж")
         }
         return DashboardData(machines: WidgetParsing.machineStatus(from: m), sales: sales, entityId: entityId)
     }
@@ -185,13 +185,13 @@ public actor MomaClient {
             let (status, data) = try await authorizedRequest("POST", "/v1/dashboard/get-widget-data", body: body)
             if (200..<300).contains(status) {
                 guard let json = try? JSONSerialization.jsonObject(with: data) else {
-                    throw MomaError.badResponse("виджет \(type) не JSON")
+                    throw MoMaError.badResponse("виджет \(type) не JSON")
                 }
                 return json
             }
             last = (status, data)
         }
-        throw MomaError.http(path: "виджет \(type)", status: last?.0 ?? 0, body: Self.snippet(last?.1 ?? Data()))
+        throw MoMaError.http(path: "виджет \(type)", status: last?.0 ?? 0, body: Self.snippet(last?.1 ?? Data()))
     }
 
     // MARK: - HTTP

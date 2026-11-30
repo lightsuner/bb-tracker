@@ -22,6 +22,12 @@ public enum ProfitFormula {
     public static func share(of pointProfit: Double, percent: Double) -> Double {
         pointProfit * percent / 100
     }
+
+    /// Округление до центов (половина — от нуля). Прибыль и доля точки хранятся в центах,
+    /// итог — сумма уже округлённых долей, поэтому он совпадает с суммой цифр на экране.
+    public static func cents(_ value: Double) -> Double {
+        (value * 100).rounded(.toNearestOrAwayFromZero) / 100
+    }
 }
 
 /// Актуальное значение: выручка за месяц на сегодня против полного месячного порога.
@@ -45,13 +51,13 @@ public enum ProfitEstimator {
         sharePercent: Double,
         coefficient: Double = ProfitFormula.defaultProfitPerEuro
     ) -> ProfitEstimate {
-        let profit = ProfitFormula.pointProfit(revenue: revenueThisMonth, threshold: threshold, coefficient: coefficient)
+        let profit = ProfitFormula.cents(ProfitFormula.pointProfit(revenue: revenueThisMonth, threshold: threshold, coefficient: coefficient))
         return ProfitEstimate(
             revenue: revenueThisMonth,
             threshold: threshold,
             coefficient: coefficient,
             pointProfit: profit,
-            share: ProfitFormula.share(of: profit, percent: sharePercent)
+            share: ProfitFormula.cents(ProfitFormula.share(of: profit, percent: sharePercent))
         )
     }
 

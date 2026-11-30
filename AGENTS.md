@@ -4,24 +4,20 @@
 
 ## Что это
 
-BBBar — приложение для macOS в строке меню: выручка кофе-точек из MOMA и доля владельца в прибыли за месяц. Swift 6 + SwiftUI, macOS 13+, Universal (arm64 + x86_64), без сторонних зависимостей.
+BBBar — приложение для macOS в строке меню: выручка кофе-точек из MoMa и доля владельца в прибыли за месяц. Swift 6 + SwiftUI, macOS 13+, Universal (arm64 + x86_64), без сторонних зависимостей.
 
-Как приложение должно работать — [docs/spec.md](docs/spec.md). Откуда формула — [docs/profit-model.md](docs/profit-model.md). Протокол MOMA — [docs/moma/moma-tui-spec.md](docs/moma/moma-tui-spec.md), раздел 6.
+Как приложение должно работать — [docs/spec.md](docs/spec.md). Откуда формула — [docs/profit-model.md](docs/profit-model.md). Протокол MoMa — [docs/moma/tui-spec.md](docs/moma/tui-spec.md), раздел 6.
 
 ## Команды
 
 ```bash
 swift build                      # отладочная сборка
-swift run MomaChecks             # самопроверки (формула, разбор виджетов, ЕЦБ, Keychain, полоса порога)
+swift run BBBarChecks             # самопроверки (формула, разбор виджетов, ЕЦБ, Keychain, полоса порога)
 ./scripts/build-app.sh           # build/BBBar.app: Universal, подпись «BBBar Local Signing»
-open build/BBBar.app             # запуск
+./scripts/install.sh             # сборка + установка в /Applications + запуск (рабочая копия пользователя)
 ```
 
-Перезапуск после сборки:
-
-```bash
-pkill -f 'BBBar.app/Contents/MacOS/BBBar'; open build/BBBar.app
-```
+Рабочая копия пользователя — `/Applications/BBBar.app`, автозапуск указывает на неё. Обновлять её через `./scripts/install.sh`, а не запускать `build/BBBar.app` параллельно.
 
 Проверка без реальных логинов:
 
@@ -32,7 +28,7 @@ BBBAR_MOCK=1 BBBAR_SNAPSHOT_VIEW=main BBBAR_SNAPSHOT=/tmp/main.png .build/debug/
 BBBAR_MOCK=1 BBBAR_OPEN_WINDOW=main build/BBBar.app/Contents/MacOS/BBBar             # открыть окно при запуске
 ```
 
-Нагрузочная проверка (утечки, память, скорость) на локальном тестовом сервере MOMA, без Keychain и настоящих логинов:
+Нагрузочная проверка (утечки, память, скорость) на локальном тестовом сервере MoMa, без Keychain и настоящих логинов:
 
 ```bash
 python3 -I scripts/fake-moma-server.py 8765 &
@@ -40,15 +36,15 @@ BBBAR_LOG_TIMING=1 BBBAR_BASE_URL=http://127.0.0.1:8765 BBBAR_MOCK_COUNT=10 BBBA
 leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ без роста, обновление ~0,07 с
 ```
 
-`ImageRenderer` не рисует системные контролы (кнопки, `ProgressView`) — на PNG они жёлтые заглушки, это нормально. XCTest не используется: проверки — исполняемый таргет `MomaChecks`, он работает и только с Command Line Tools.
+`ImageRenderer` не рисует системные контролы (кнопки, `ProgressView`) — на PNG они жёлтые заглушки, это нормально. XCTest не используется: проверки — исполняемый таргет `BBBarChecks`, он работает и только с Command Line Tools.
 
 ## Структура
 
 | Путь | Что там |
 |---|---|
-| `Sources/MomaCore` | Логика без UI: `ProfitFormula`, `ThresholdBarLayout`, `MomaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint` |
+| `Sources/BBBarCore` | Логика без UI: `ProfitFormula`, `ThresholdBarLayout`, `MoMaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint` |
 | `Sources/BBBar` | Приложение: `BBBarApp`, `Dashboard` (обновление, состояния, тестовые данные), `PointStore` (UserDefaults + Keychain), `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Formatting` (`Money`, `Palette`), `Views/*` |
-| `Sources/MomaChecks` | Самопроверки + JSON виджетов из APK |
+| `Sources/BBBarChecks` | Самопроверки + JSON виджетов из APK |
 | `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift` |
 | `docs/` | Спецификации |
 
@@ -56,21 +52,21 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 
 - **Язык.** Интерфейс, комментарии и документация — на русском.
 - **Без зависимостей.** Только системные фреймворки.
-- **Формула** живёт в `MomaCore/ProfitFormula.swift`: `(выручка за месяц − порог) × коэффициент × ваш %`, полный месячный порог, без прогноза и без деления порога по дням. Коэффициент по умолчанию 0,52, пользователь меняет его в настройках. Меняете формулу — обновите `docs/spec.md`, `docs/profit-model.md` и проверки.
+- **Формула** живёт в `BBBarCore/ProfitFormula.swift`: `(выручка за месяц − порог) × коэффициент × ваш %`, полный месячный порог, без прогноза и без деления порога по дням. Коэффициент по умолчанию 0,52, пользователь меняет его в настройках. Меняете формулу — обновите `docs/spec.md`, `docs/profit-model.md` и проверки.
 - **Без предустановок.** В коде нет данных конкретных точек (названий, порогов, долей). Единственное значение по умолчанию — порог 10.600 для новой точки.
 - **Секреты.** Пароли — только в Keychain, одной записью, читаются один раз за запуск (`PointStore`). Не логировать, не писать в файлы, не выводить в ошибках. Токены — только в памяти. Не менять `KeychainStore.service`, иначе пароли пользователя потеряются.
-- **Вход в MOMA.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали.
+- **Вход в MoMa.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали.
 - **Окна** из панели открывать через `WindowPresenter.present`, чтобы панель закрывалась и окно выходило вперёд. Новые окна помечать `.tracksDockVisibility()`.
 - **Обновления** публиковать одним изменением на всё обновление (как в `Dashboard.refreshOnce`), а не по точке — иначе интерфейс перерисовывается N раз.
 - **Строка меню** берёт из подписи одну картинку и красит её в один цвет; цветная сумма рисуется вместе с иконкой в одну картинку (`MenuBarAmount`).
-- **Числа** выводить только через `Money` (обёртка над `MomaCore/Formats`): формат берётся из региона системы. Не собирать числа вручную через `String(format:)` или `"\(value)"`.
-- **Цвета** брать из `Palette` (пастельные). Карточки — компактные: пользователь хочет видеть все точки без прокрутки и растягивания окна.
-- **Подпись.** `build-app.sh` подписывает локальным сертификатом «BBBar Local Signing», если он есть в Keychain. Не переходить на ad-hoc без причины: иначе macOS будет спрашивать доступ к паролям после каждой сборки.
+- **Числа** выводить только через `Money` (обёртка над `BBBarCore/Formats`): формат берётся из региона системы. Не собирать числа вручную через `String(format:)` или `"\(value)"`.
+- **Цвета** брать из `Palette` (пастельные). Деньги (доли, итог, сумма в строке меню) красить только через `Money.color(value, scale:)` со шкалой `MoneyScale.point(point)` или `dashboard.totalScale` — 11 ступеней, см. `docs/spec.md`. Карточки — компактные: пользователь хочет видеть все точки без прокрутки и растягивания окна.
+- **Подпись.** `build-app.sh` подписывает локальным сертификатом «BBBar Local Signing», если он есть в Keychain. Без Team ID Keychain привязывает запись с паролями к cdhash сборки, поэтому после каждой пересборки macOS один раз спрашивает доступ — это ожидаемо. Не пересобирайте и не перезапускайте рабочее приложение пользователя без нужды. Полностью убрать запросы можно только подписью Apple Development (Team ID).
 - **Bundle id** Mac-приложения не менять: на нём настройки, объект входа и доступ к Keychain.
 
 ## Как проверять изменения
 
-1. `swift build` и `swift run MomaChecks` — без ошибок, все проверки `ok`.
+1. `swift build` и `swift run BBBarChecks` — без ошибок, все проверки `ok`.
 2. Для UI — отрисовать PNG в тестовом режиме и посмотреть.
 3. `./scripts/build-app.sh`, перезапустить приложение.
 4. Если меняется поведение — обновить `docs/spec.md`.

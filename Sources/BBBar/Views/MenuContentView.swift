@@ -1,5 +1,5 @@
 import AppKit
-import MomaCore
+import BBBarCore
 import SwiftUI
 
 struct MenuContentView: View {
@@ -64,9 +64,9 @@ struct MenuContentView: View {
                 Text("по всем точкам, на сейчас").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(dashboard.totalShare.map(Money.eur) ?? "—")
+            Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
                 .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(Money.color(dashboard.totalShare ?? 0))
+                .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
         }
     }
 

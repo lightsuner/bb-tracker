@@ -1,4 +1,4 @@
-import MomaCore
+import BBBarCore
 import SwiftUI
 
 /// Полноценное окно с расширенной информацией по точкам.
@@ -71,9 +71,9 @@ struct MainWindowView: View {
             } else if let last = dashboard.lastRefresh {
                 Text("обновлено \(last.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
             }
-            Text(dashboard.totalShare.map(Money.eur) ?? "—")
+            Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
                 .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(Money.color(dashboard.totalShare ?? 0))
+                .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
         }
     }
 
@@ -99,9 +99,9 @@ struct PointDetailView: View {
                 if case .loading? = state { ProgressView().controlSize(.mini) }
                 Spacer()
                 if let s = snapshot {
-                    Text(Money.signedEur(s.estimate.share))
+                    Text(Money.signedEurCents(s.estimate.share))
                         .font(.title3.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(Money.color(s.estimate.share))
+                        .foregroundStyle(Money.color(s.estimate.share, scale: .point(point)))
                 }
             }
 
@@ -141,7 +141,7 @@ struct PointDetailView: View {
                     .foregroundStyle(e.isAboveThreshold ? Palette.positiveText : Palette.negativeText)
             }
             .font(.caption.monospacedDigit())
-            Text("прибыль точки \(Money.signedEur(e.pointProfit)) × \(Money.percent(point.sharePercent)) = \(Money.signedEur(e.share))")
+            Text("прибыль точки \(Money.signedEurCents(e.pointProfit)) × \(Money.percent(point.sharePercent)) = \(Money.signedEurCents(e.share))")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .help("(\(Money.eur(e.revenue)) − \(Money.eur(e.threshold))) × \(Money.decimal2(e.coefficient))")
@@ -150,7 +150,7 @@ struct PointDetailView: View {
                     of: ProfitFormula.pointProfit(revenue: last.revenue, threshold: e.threshold, coefficient: e.coefficient),
                     percent: point.sharePercent
                 )
-                Text("прошлый месяц по формуле: \(Money.signedEur(lastShare))")
+                Text("прошлый месяц по формуле: \(Money.signedEurCents(lastShare))")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .help("Сравните с фактической выплатой за прошлый месяц")

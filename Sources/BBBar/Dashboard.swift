@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import MomaCore
+import BBBarCore
 
 /// Выручка Credit Card и число продаж (≈ чашек) за период.
 struct PeriodSales {
@@ -44,9 +44,9 @@ final class Dashboard: ObservableObject {
     /// Интервал обновления; `BBBAR_REFRESH_SECONDS` — только для нагрузочной проверки.
     static let refreshInterval: TimeInterval =
         TimeInterval(ProcessInfo.processInfo.environment["BBBAR_REFRESH_SECONDS"] ?? "") ?? 300
-    /// Адрес MOMA; `BBBAR_BASE_URL` — только для проверки на локальном тестовом сервере.
+    /// Адрес сервера MoMa; `BBBAR_BASE_URL` — только для проверки на локальном тестовом сервере.
     static let baseURL: URL =
-        ProcessInfo.processInfo.environment["BBBAR_BASE_URL"].flatMap(URL.init(string:)) ?? MomaClient.defaultBaseURL
+        ProcessInfo.processInfo.environment["BBBAR_BASE_URL"].flatMap(URL.init(string:)) ?? MoMaClient.defaultBaseURL
 
     @Published private(set) var states: [UUID: PointState] = [:]
     @Published private(set) var lastSnapshots: [UUID: PointSnapshot] = [:]
@@ -58,8 +58,8 @@ final class Dashboard: ObservableObject {
     let store: PointStore
     let isMock: Bool
     private let rates = ExchangeRateService()
-    private var clients: [UUID: (signature: String, client: MomaClient)] = [:]
-    /// Точки, где MOMA отклонил вход: по таймеру их не трогаем, чтобы не заблокировать аккаунт.
+    private var clients: [UUID: (signature: String, client: MoMaClient)] = [:]
+    /// Точки, где MoMa отклонил вход: по таймеру их не трогаем, чтобы не заблокировать аккаунт.
     /// Снимается кнопкой «Обновить» или изменением логина/пароля.
     private var rejectedSignIn: [UUID: String] = [:]
     private var refreshAgain = false
@@ -75,7 +75,7 @@ final class Dashboard: ObservableObject {
             .dropFirst()
             .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
             .sink { [weak self] _ in Task { await self?.refresh() } }
-        // Поменяли коэффициент — пересчитываем без запросов к MOMA.
+        // Поменяли коэффициент — пересчитываем без запросов к MoMa.
         coefficientObserver = store.$profitPerEuro
             .dropFirst()
             .removeDuplicates()
@@ -112,6 +112,9 @@ final class Dashboard: ObservableObject {
             if case .ok = states[point.id] { states[point.id] = .ok(snapshot) }
         }
     }
+
+    /// Шкала цвета итога: суммы минимумов и максимумов всех точек.
+    var totalScale: MoneyScale { MoneyScale.total(store.points) }
 
     func authStatus(for point: CoffeePoint) -> AuthStatus {
         if isMock { return .ok }
@@ -201,18 +204,18 @@ final class Dashboard: ObservableObject {
     }
 
     /// Клиент пересоздаётся, если поменялся логин или пароль.
-    private func client(for point: CoffeePoint) -> MomaClient? {
+    private func client(for point: CoffeePoint) -> MoMaClient? {
         guard let password = ((try? store.password(for: point.id)) ?? nil), !password.isEmpty else { return nil }
         let signature = "\(point.username)\u{0}\(password.hashValue)"
         if let cached = clients[point.id], cached.signature == signature { return cached.client }
         rejectedSignIn[point.id] = nil
         auth[point.id] = nil
-        let client = MomaClient(username: point.username, password: password, baseURL: Self.baseURL)
+        let client = MoMaClient(username: point.username, password: password, baseURL: Self.baseURL)
         clients[point.id] = (signature, client)
         return client
     }
 
-    private nonisolated static func load(point: CoffeePoint, client: MomaClient?, rates: ExchangeRates?, coefficient: Double, mock: Bool) async -> LoadResult {
+    private nonisolated static func load(point: CoffeePoint, client: MoMaClient?, rates: ExchangeRates?, coefficient: Double, mock: Bool) async -> LoadResult {
         if mock {
             let state: PointState
             do { state = .ok(try snapshot(point: point, data: MockData.dashboard(for: point), rates: rates, coefficient: coefficient)) } catch {
@@ -229,7 +232,7 @@ final class Dashboard: ObservableObject {
         } catch {
             let message = error.localizedDescription
             let auth: AuthStatus
-            switch error as? MomaError {
+            switch error as? MoMaError {
             case .signInFailed?, .noToken?: auth = .rejected(message)
             default: auth = await client.isSignedIn ? .ok : .unknown
             }
@@ -242,9 +245,9 @@ final class Dashboard: ObservableObject {
         for period in SalesPeriod.allCases {
             let revenue = try data.sales.totalEUR(period) { amount, currency in
                 if currency == "EUR" { return amount }
-                guard let rates else { throw MomaError.badResponse("выручка в \(currency), а курс ЕЦБ не загрузился") }
+                guard let rates else { throw MoMaError.badResponse("выручка в \(currency), а курс ЕЦБ не загрузился") }
                 guard let value = rates.toEUR(amount, currency: currency) else {
-                    throw MomaError.badResponse("нет курса ЕЦБ для \(currency)")
+                    throw MoMaError.badResponse("нет курса ЕЦБ для \(currency)")
                 }
                 return value
             }

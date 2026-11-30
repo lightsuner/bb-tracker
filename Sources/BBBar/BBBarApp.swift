@@ -1,4 +1,5 @@
 import AppKit
+import BBBarCore
 import SwiftUI
 
 @main
@@ -12,7 +13,7 @@ struct BBBarApp: App {
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
         let env = ProcessInfo.processInfo.environment
         let isMock = env["BBBAR_MOCK"] == "1"
-        // Проверка на локальном тестовом сервере: тестовые точки, настоящий клиент MOMA, без Keychain.
+        // Проверка на локальном тестовом сервере: тестовые точки, настоящий клиент MoMa, без Keychain.
         let fakeServer = env["BBBAR_BASE_URL"] != nil
         // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
         let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
@@ -38,7 +39,7 @@ struct BBBarApp: App {
         } label: {
             MenuBarLabel(dashboard: dashboard)
                 .task {
-                    if Self.isRegularRun { launchAtLogin.enableOnFirstLaunch() }
+                    if Self.isRegularRun { launchAtLogin.syncOnLaunch() }
                 }
         }
         .menuBarExtraStyle(.window)
@@ -72,7 +73,7 @@ struct MenuBarLabel: View {
         // Чтобы сумма была цветной, иконка и сумма рисуются в одну картинку, которая не считается шаблоном.
         Group {
             if let total = dashboard.totalShare,
-               let image = MenuBarAmount.image(total, dark: colorScheme == .dark) {
+               let image = MenuBarAmount.image(total, scale: dashboard.totalScale, dark: colorScheme == .dark) {
                 Image(nsImage: image)
             } else {
                 Image(systemName: "cup.and.saucer.fill")
@@ -92,20 +93,15 @@ struct MenuBarLabel: View {
 enum MenuBarAmount {
     private static var cache: (key: String, image: NSImage)?
 
-    static func image(_ total: Double, dark: Bool) -> NSImage? {
-        let text = Money.eur(total)
-        let key = "\(text)|\(dark)"
+    static func image(_ total: Double, scale: MoneyScale, dark: Bool) -> NSImage? {
+        // В строке меню — целые евро, округление вниз.
+        let text = Money.eurFloor(total)
+        let level = scale.level(total)
+        let key = "\(text)|\(level)|\(dark)"
         if let cache, cache.key == key { return cache.image }
 
-        // На тёмной строке меню — светлые пастельные оттенки, на светлой — чуть темнее, чтобы читалось.
-        let color: Color
-        if total.rounded() > 0 {
-            color = dark ? Palette.positiveFill : Palette.positiveText
-        } else if total.rounded() < 0 {
-            color = dark ? Palette.negativeFill : Palette.negativeText
-        } else {
-            color = dark ? .white : .black
-        }
+        // Цвет — ступень шкалы итога (11 уровней «тёплый → холодный»).
+        let color = Palette.moneyLevels[level]
         let renderer = ImageRenderer(content:
             HStack(spacing: 4) {
                 Image(systemName: "cup.and.saucer.fill")

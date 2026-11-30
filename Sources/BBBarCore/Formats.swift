@@ -9,6 +9,7 @@ public struct Formats {
     private let euros: NumberFormatter
     private let signedEuros: NumberFormatter
     private let eurosWithCents: NumberFormatter
+    private let signedEurosWithCents: NumberFormatter
     private let integers: NumberFormatter
     private let percents: NumberFormatter
     private let decimals2: NumberFormatter
@@ -29,6 +30,8 @@ public struct Formats {
         eurosWithCents = currency(fractionDigits: 2)
         signedEuros = currency(fractionDigits: 0)
         signedEuros.positivePrefix = signedEuros.plusSign + signedEuros.positivePrefix
+        signedEurosWithCents = currency(fractionDigits: 2)
+        signedEurosWithCents.positivePrefix = signedEurosWithCents.plusSign + signedEurosWithCents.positivePrefix
 
         integers = NumberFormatter()
         integers.locale = locale
@@ -52,13 +55,16 @@ public struct Formats {
     public func eur(_ value: Double, signed: Bool = false) -> String {
         var rounded = value.rounded()
         if rounded == 0 { rounded = 0 }  // без «−0»
-        let formatter = signed ? signedEuros : euros
+        let formatter = signed && rounded != 0 ? signedEuros : euros
         return formatter.string(from: NSNumber(value: rounded)) ?? "\(Int(rounded)) €"
     }
 
-    /// Евро с центами (средний чек).
-    public func eurCents(_ value: Double) -> String {
-        eurosWithCents.string(from: NSNumber(value: value)) ?? String(format: "%.2f €", value)
+    /// Евро с центами. `signed` — со знаком «+» у положительных.
+    public func eurCents(_ value: Double, signed: Bool = false) -> String {
+        var cents = (value * 100).rounded(.toNearestOrAwayFromZero) / 100
+        if cents == 0 { cents = 0 }  // без «−0,00»
+        let formatter = signed && cents != 0 ? signedEurosWithCents : eurosWithCents
+        return formatter.string(from: NSNumber(value: cents)) ?? String(format: "%.2f €", cents)
     }
 
     public func integer(_ value: Int) -> String {
