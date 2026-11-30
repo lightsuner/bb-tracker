@@ -55,7 +55,8 @@ public actor MomaClient {
     private var refreshToken: String?
     private var expiresAt: Date?
     private var entityId: Int?
-    private var layouts: [Int: WidgetParsing.WidgetLayout]?
+    /// Раскладка запрашивается один раз; два виджета, которые грузятся параллельно, ждут один и тот же запрос.
+    private var layoutTask: Task<[Int: WidgetParsing.WidgetLayout], Never>?
     private var workingRoute: (path: String, field: String)?
 
     public init(username: String, password: String, baseURL: URL = MomaClient.defaultBaseURL, session: URLSession = .shared) {
@@ -140,14 +141,16 @@ public actor MomaClient {
     }
 
     private func layout() async -> [Int: WidgetParsing.WidgetLayout] {
-        if let layouts { return layouts }
-        var parsed: [Int: WidgetParsing.WidgetLayout] = [:]
-        if let (status, data) = try? await authorizedRequest("GET", "/v1/dashboard/widgets-layout", body: nil),
-           (200..<300).contains(status), let json = try? JSONSerialization.jsonObject(with: data) {
-            parsed = WidgetParsing.layouts(from: json)
-        }
-        layouts = parsed
-        return parsed
+        if let layoutTask { return await layoutTask.value }
+        let task = Task { await self.loadLayout() }
+        layoutTask = task
+        return await task.value
+    }
+
+    private func loadLayout() async -> [Int: WidgetParsing.WidgetLayout] {
+        guard let (status, data) = try? await authorizedRequest("GET", "/v1/dashboard/widgets-layout", body: nil),
+              (200..<300).contains(status), let json = try? JSONSerialization.jsonObject(with: data) else { return [:] }
+        return WidgetParsing.layouts(from: json)
     }
 
     private func fetchWidget(_ type: Int) async throws -> Any {

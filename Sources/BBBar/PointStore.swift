@@ -129,7 +129,8 @@ final class PointStore: ObservableObject {
 
     /// Хранилище для BBBAR_MOCK=1: условные точки в отдельных настройках, в памяти.
     /// `BBBAR_MOCK_COUNT` — сколько точек (по умолчанию 3).
-    static func demo() -> PointStore {
+    /// `withPasswords` — тестовые пароли в памяти (для проверки на локальном тестовом сервере).
+    static func demo(withPasswords: Bool = false) -> PointStore {
         let defaults = UserDefaults(suiteName: "com.bestbarista.bbbar.mock") ?? .standard
         defaults.removeObject(forKey: "points.v1")
         defaults.removeObject(forKey: "profitPerEuro")
@@ -138,6 +139,9 @@ final class PointStore: ObservableObject {
         let count = Int(ProcessInfo.processInfo.environment["BBBAR_MOCK_COUNT"] ?? "") ?? 3
         store.points = (1...max(count, 1)).map {
             CoffeePoint(name: "Тестовая точка \($0)", username: "demo\($0)", sharePercent: 10)
+        }
+        if withPasswords {
+            store.passwords = Dictionary(uniqueKeysWithValues: store.points.map { ($0.id, "demo") })
         }
         return store
     }

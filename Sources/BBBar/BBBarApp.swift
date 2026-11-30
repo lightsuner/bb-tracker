@@ -12,8 +12,10 @@ struct BBBarApp: App {
         UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
         let env = ProcessInfo.processInfo.environment
         let isMock = env["BBBAR_MOCK"] == "1"
-        // Тестовый режим живёт в отдельных настройках и не трогает ваши точки.
-        let store = isMock ? PointStore.demo() : PointStore()
+        // Проверка на локальном тестовом сервере: тестовые точки, настоящий клиент MOMA, без Keychain.
+        let fakeServer = env["BBBAR_BASE_URL"] != nil
+        // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
+        let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
         let dashboard = Dashboard(store: store, isMock: isMock)
         _store = StateObject(wrappedValue: store)
         _dashboard = StateObject(wrappedValue: dashboard)
@@ -25,7 +27,7 @@ struct BBBarApp: App {
     /// Обычный запуск (не тестовый режим и не рендер в картинку).
     private static var isRegularRun: Bool {
         let env = ProcessInfo.processInfo.environment
-        return env["BBBAR_MOCK"] != "1" && env["BBBAR_SNAPSHOT"] == nil
+        return env["BBBAR_MOCK"] != "1" && env["BBBAR_SNAPSHOT"] == nil && env["BBBAR_BASE_URL"] == nil
     }
 
     var body: some Scene {
@@ -59,15 +61,21 @@ struct BBBarApp: App {
 }
 
 /// Иконка и ваша доля за месяц на текущий момент в строке меню.
+/// Сумма окрашена: пастельно-зелёная в плюсе, пастельно-красная в минусе.
 struct MenuBarLabel: View {
     @ObservedObject var dashboard: Dashboard
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "cup.and.saucer.fill")
-            if let total = dashboard.totalShare {
-                Text(Money.eur(total))
+        // Строка меню рисует подпись одним цветом и берёт из неё только одну картинку и текст.
+        // Чтобы сумма была цветной, иконка и сумма рисуются в одну картинку, которая не считается шаблоном.
+        Group {
+            if let total = dashboard.totalShare,
+               let image = MenuBarAmount.image(total, dark: colorScheme == .dark) {
+                Image(nsImage: image)
+            } else {
+                Image(systemName: "cup.and.saucer.fill")
             }
         }
         .task {
@@ -77,5 +85,43 @@ struct MenuBarLabel: View {
                 WindowPresenter.present(id, using: openWindow)
             }
         }
+    }
+}
+
+@MainActor
+enum MenuBarAmount {
+    private static var cache: (key: String, image: NSImage)?
+
+    static func image(_ total: Double, dark: Bool) -> NSImage? {
+        let text = Money.eur(total)
+        let key = "\(text)|\(dark)"
+        if let cache, cache.key == key { return cache.image }
+
+        // На тёмной строке меню — светлые пастельные оттенки, на светлой — чуть темнее, чтобы читалось.
+        let color: Color
+        if total.rounded() > 0 {
+            color = dark ? Palette.positiveFill : Palette.positiveText
+        } else if total.rounded() < 0 {
+            color = dark ? Palette.negativeFill : Palette.negativeText
+        } else {
+            color = dark ? .white : .black
+        }
+        let renderer = ImageRenderer(content:
+            HStack(spacing: 4) {
+                Image(systemName: "cup.and.saucer.fill")
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(dark ? Color.white : Color.black.opacity(0.85))
+                Text(text)
+                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                    .foregroundStyle(color)
+            }
+            .fixedSize()
+            .padding(.vertical, 1)
+        )
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        guard let image = renderer.nsImage else { return nil }
+        image.isTemplate = false
+        cache = (key, image)
+        return image
     }
 }

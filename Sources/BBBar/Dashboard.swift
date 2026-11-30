@@ -41,7 +41,12 @@ enum AuthStatus: Equatable {
 /// Обновляет все точки раз в 5 минут и считает итог.
 @MainActor
 final class Dashboard: ObservableObject {
-    static let refreshInterval: TimeInterval = 300
+    /// Интервал обновления; `BBBAR_REFRESH_SECONDS` — только для нагрузочной проверки.
+    static let refreshInterval: TimeInterval =
+        TimeInterval(ProcessInfo.processInfo.environment["BBBAR_REFRESH_SECONDS"] ?? "") ?? 300
+    /// Адрес MOMA; `BBBAR_BASE_URL` — только для проверки на локальном тестовом сервере.
+    static let baseURL: URL =
+        ProcessInfo.processInfo.environment["BBBAR_BASE_URL"].flatMap(URL.init(string:)) ?? MomaClient.defaultBaseURL
 
     @Published private(set) var states: [UUID: PointState] = [:]
     @Published private(set) var lastSnapshots: [UUID: PointSnapshot] = [:]
@@ -126,6 +131,7 @@ final class Dashboard: ObservableObject {
             return
         }
         isRefreshing = true
+        let started = Date()
         if manual {
             rejectedSignIn.removeAll()
             store.retryKeychainAccess()
@@ -137,7 +143,13 @@ final class Dashboard: ObservableObject {
         }
         isRefreshing = false
         lastRefresh = Date()
+        if Self.logTiming {
+            FileHandle.standardError.write(Data("refresh \(String(format: "%.3f", Date().timeIntervalSince(started)))s\n".utf8))
+        }
     }
+
+    /// `BBBAR_LOG_TIMING=1` — печатать длительность обновлений (для проверки производительности).
+    private static let logTiming = ProcessInfo.processInfo.environment["BBBAR_LOG_TIMING"] == "1"
 
     private struct LoadResult: Sendable {
         var id: UUID
@@ -171,12 +183,20 @@ final class Dashboard: ObservableObject {
                     await Self.load(point: point, client: client, rates: fx, coefficient: coefficient, mock: isMock)
                 }
             }
+            // Собираем результаты и публикуем одним изменением: интерфейс перерисовывается
+            // один раз за обновление, а не по разу на каждую точку.
+            var newStates = states
+            var newSnapshots = lastSnapshots
+            var newAuth = auth
             for await result in group {
-                states[result.id] = result.state
-                if case .ok(let snapshot) = result.state { lastSnapshots[result.id] = snapshot }
-                if result.auth != .unknown || auth[result.id] == nil { auth[result.id] = result.auth }
+                newStates[result.id] = result.state
+                if case .ok(let snapshot) = result.state { newSnapshots[result.id] = snapshot }
+                if result.auth != .unknown || newAuth[result.id] == nil { newAuth[result.id] = result.auth }
                 if case .rejected(let message) = result.auth { rejectedSignIn[result.id] = message }
             }
+            states = newStates
+            lastSnapshots = newSnapshots
+            auth = newAuth
         }
     }
 
@@ -187,7 +207,7 @@ final class Dashboard: ObservableObject {
         if let cached = clients[point.id], cached.signature == signature { return cached.client }
         rejectedSignIn[point.id] = nil
         auth[point.id] = nil
-        let client = MomaClient(username: point.username, password: password)
+        let client = MomaClient(username: point.username, password: password, baseURL: Self.baseURL)
         clients[point.id] = (signature, client)
         return client
     }

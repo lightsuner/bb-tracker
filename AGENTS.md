@@ -32,6 +32,14 @@ BBBAR_MOCK=1 BBBAR_SNAPSHOT_VIEW=main BBBAR_SNAPSHOT=/tmp/main.png .build/debug/
 BBBAR_MOCK=1 BBBAR_OPEN_WINDOW=main build/BBBar.app/Contents/MacOS/BBBar             # открыть окно при запуске
 ```
 
+Нагрузочная проверка (утечки, память, скорость) на локальном тестовом сервере MOMA, без Keychain и настоящих логинов:
+
+```bash
+python3 -I scripts/fake-moma-server.py 8765 &
+BBBAR_LOG_TIMING=1 BBBAR_BASE_URL=http://127.0.0.1:8765 BBBAR_MOCK_COUNT=10 BBBAR_REFRESH_SECONDS=1 BBBAR_OPEN_WINDOW=main .build/release/BBBar
+leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ без роста, обновление ~0,07 с
+```
+
 `ImageRenderer` не рисует системные контролы (кнопки, `ProgressView`) — на PNG они жёлтые заглушки, это нормально. XCTest не используется: проверки — исполняемый таргет `MomaChecks`, он работает и только с Command Line Tools.
 
 ## Структура
@@ -53,6 +61,8 @@ BBBAR_MOCK=1 BBBAR_OPEN_WINDOW=main build/BBBar.app/Contents/MacOS/BBBar        
 - **Секреты.** Пароли — только в Keychain, одной записью, читаются один раз за запуск (`PointStore`). Не логировать, не писать в файлы, не выводить в ошибках. Токены — только в памяти. Не менять `KeychainStore.service`, иначе пароли пользователя потеряются.
 - **Вход в MOMA.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали.
 - **Окна** из панели открывать через `WindowPresenter.present`, чтобы панель закрывалась и окно выходило вперёд. Новые окна помечать `.tracksDockVisibility()`.
+- **Обновления** публиковать одним изменением на всё обновление (как в `Dashboard.refreshOnce`), а не по точке — иначе интерфейс перерисовывается N раз.
+- **Строка меню** берёт из подписи одну картинку и красит её в один цвет; цветная сумма рисуется вместе с иконкой в одну картинку (`MenuBarAmount`).
 - **Цвета** брать из `Palette` (пастельные). Карточки — компактные: пользователь хочет видеть все точки без прокрутки и растягивания окна.
 - **Подпись.** `build-app.sh` подписывает локальным сертификатом «BBBar Local Signing», если он есть в Keychain. Не переходить на ad-hoc без причины: иначе macOS будет спрашивать доступ к паролям после каждой сборки.
 - **Bundle id** Mac-приложения не менять: на нём настройки, объект входа и доступ к Keychain.
