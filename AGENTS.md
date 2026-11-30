@@ -12,7 +12,7 @@ BBBar — приложение для macOS в строке меню: выруч
 
 ```bash
 swift build                      # отладочная сборка
-swift run BBBarChecks             # самопроверки (формула, разбор виджетов, ЕЦБ, Keychain, полоса порога)
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тесты логики (Swift Testing, нужен Xcode)
 ./scripts/build-app.sh           # build/BBBar.app: Universal, подпись «BBBar Local Signing»
 ./scripts/install.sh             # сборка + установка в /Applications + запуск (рабочая копия пользователя)
 ```
@@ -36,15 +36,15 @@ BBBAR_LOG_TIMING=1 BBBAR_BASE_URL=http://127.0.0.1:8765 BBBAR_MOCK_COUNT=10 BBBA
 leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ без роста, обновление ~0,07 с
 ```
 
-`ImageRenderer` не рисует системные контролы (кнопки, `ProgressView`) — на PNG они жёлтые заглушки, это нормально. XCTest не используется: проверки — исполняемый таргет `BBBarChecks`, он работает и только с Command Line Tools.
+`ImageRenderer` не рисует системные контролы (кнопки, `ProgressView`) — на PNG они жёлтые заглушки, это нормально. Тесты — `Tests/BBBarCoreTests` (Swift Testing): сеть подменяется `StubServer` (свой хост на тест, можно параллельно), настройки — отдельный `UserDefaults` suite, Keychain — отдельная запись `tests-<uuid>`, которая удаляется. Пароли и настройки пользователя тесты не трогают.
 
 ## Структура
 
 | Путь | Что там |
 |---|---|
-| `Sources/BBBarCore` | Логика без UI: `ProfitFormula`, `ThresholdBarLayout`, `MoMaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint` |
-| `Sources/BBBar` | Приложение: `BBBarApp`, `Dashboard` (обновление, состояния, тестовые данные), `PointStore` (UserDefaults + Keychain), `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Formatting` (`Money`, `Palette`), `Views/*` |
-| `Sources/BBBarChecks` | Самопроверки + JSON виджетов из APK |
+| `Sources/BBBarCore` | Вся логика без UI: `ProfitFormula`, `MoneyScale`, `ThresholdBarLayout`, `Formats`, `MoMaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint`, `PointStore` (UserDefaults + Keychain), `Dashboard` (обновление, состояния, `PointSnapshot`, тестовые данные) |
+| `Sources/BBBar` | Только интерфейс: `BBBarApp`, `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Formatting` (`Money`, `Palette`), `Views/*` |
+| `Tests/BBBarCoreTests` | Тесты логики + JSON виджетов из APK (`Fixtures/`) |
 | `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift` |
 | `docs/` | Спецификации |
 
@@ -57,7 +57,7 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 - **Секреты.** Пароли — только в Keychain, одной записью, читаются один раз за запуск (`PointStore`). Не логировать, не писать в файлы, не выводить в ошибках. Токены — только в памяти. Не менять `KeychainStore.service`, иначе пароли пользователя потеряются.
 - **Вход в MoMa.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали.
 - **Окна** из панели открывать через `WindowPresenter.present`, чтобы панель закрывалась и окно выходило вперёд. Новые окна помечать `.tracksDockVisibility()`.
-- **Обновления** публиковать одним изменением на всё обновление (как в `Dashboard.refreshOnce`), а не по точке — иначе интерфейс перерисовывается N раз.
+- **Обновления** публиковать одним изменением на всё обновление и только если данные изменились (как в `Dashboard.refreshOnce`) — иначе интерфейс перерисовывается лишний раз. Курсы ЕЦБ запрашивать только при выручке не в евро. Сеть — через `Dashboard.makeSession()` (без кэша). Автообновление на паузе во сне (`SleepObserver`).
 - **Строка меню** берёт из подписи одну картинку и красит её в один цвет; цветная сумма рисуется вместе с иконкой в одну картинку (`MenuBarAmount`).
 - **Числа** выводить только через `Money` (обёртка над `BBBarCore/Formats`): формат берётся из региона системы. Не собирать числа вручную через `String(format:)` или `"\(value)"`.
 - **Цвета** брать из `Palette` (пастельные). Деньги (доли, итог, сумма в строке меню) красить только через `Money.color(value, scale:)` со шкалой `MoneyScale.point(point)` или `dashboard.totalScale` — 11 ступеней, см. `docs/spec.md`. Карточки — компактные: пользователь хочет видеть все точки без прокрутки и растягивания окна.
@@ -66,7 +66,7 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 
 ## Как проверять изменения
 
-1. `swift build` и `swift run BBBarChecks` — без ошибок, все проверки `ok`.
+1. `swift build` и `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` — без ошибок, все тесты проходят. Новую логику класть в `BBBarCore` и покрывать тестами.
 2. Для UI — отрисовать PNG в тестовом режиме и посмотреть.
 3. `./scripts/build-app.sh`, перезапустить приложение.
 4. Если меняется поведение — обновить `docs/spec.md`.

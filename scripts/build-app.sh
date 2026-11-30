@@ -26,6 +26,8 @@ fi
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "$ARM" "$X86" -output "$APP/Contents/MacOS/BBBar"
+# Убираем отладочные символы: бинарник меньше, меньше памяти на загрузку.
+strip -x "$APP/Contents/MacOS/BBBar"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST

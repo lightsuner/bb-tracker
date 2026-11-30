@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Локальный тестовый сервер MoMa для нагрузочной проверки BBBar.
 
-Отвечает на вход, обновление токена и виджеты 43/53 JSON-ами из Sources/BBBarChecks
+Отвечает на вход, обновление токена и виджеты 43/53 JSON-ами из Tests/BBBarCoreTests/Fixtures
 (в виджете 53 оставлены только строки в EUR). Ничего не хранит.
 
     python3 -I scripts/fake-moma-server.py 8765
@@ -14,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "Sources" / "BBBarChecks"
+ROOT = Path(__file__).resolve().parent.parent / "Tests" / "BBBarCoreTests" / "Fixtures"
 MACHINES = json.loads((ROOT / "get_dashboard_active_machines_boxes.json").read_text())
 SALES = json.loads((ROOT / "get_dashboard_sales_table.json").read_text())
 SALES["data"][1] = [row for row in SALES["data"][1] if row.get("currency_descr") == "EUR"]

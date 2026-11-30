@@ -1,5 +1,6 @@
 import Foundation
 import ServiceManagement
+import BBBarCore
 
 /// Автозапуск при входе в систему через SMAppService (macOS 13+).
 /// Включается один раз при первом запуске; дальше — переключатель в настройках.

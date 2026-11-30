@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import BBBarCore
 
 /// Пока открыто окно (приложение или настройки), BBBar виден в Dock и в Cmd+Tab.
 /// Когда все окна закрыты — остаётся только значок в строке меню.

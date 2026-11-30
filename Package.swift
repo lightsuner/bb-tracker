@@ -8,16 +8,17 @@ let package = Package(
         .executable(name: "BBBar", targets: ["BBBar"]),
     ],
     targets: [
-        // Логика без интерфейса: модели, клиент MoMa, курсы, формула, Keychain.
+        // Логика без интерфейса: модели, клиент MoMa, курсы, формула, Keychain, точки, обновление.
         .target(name: "BBBarCore", path: "Sources/BBBarCore"),
-        // Приложение в строке меню.
+        // Приложение в строке меню (только интерфейс).
         .executableTarget(name: "BBBar", dependencies: ["BBBarCore"], path: "Sources/BBBar"),
-        // Самопроверки без XCTest (работают и с Command Line Tools): swift run BBBarChecks
-        .executableTarget(
-            name: "BBBarChecks",
+        // Тесты логики (Swift Testing). Нужен Xcode:
+        // DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
+        .testTarget(
+            name: "BBBarCoreTests",
             dependencies: ["BBBarCore"],
-            path: "Sources/BBBarChecks",
-            resources: [.copy("get_dashboard_sales_table.json"), .copy("get_dashboard_active_machines_boxes.json")]
+            path: "Tests/BBBarCoreTests",
+            resources: [.copy("Fixtures")]
         ),
     ]
 )

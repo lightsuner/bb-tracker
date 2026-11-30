@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct BBBarApp: App {
+    @MainActor private static var sleepObserver: SleepObserver?
     @StateObject private var store: PointStore
     @StateObject private var dashboard: Dashboard
     @StateObject private var launchAtLogin = LaunchAtLogin()
@@ -17,9 +18,10 @@ struct BBBarApp: App {
         let fakeServer = env["BBBAR_BASE_URL"] != nil
         // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
         let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
-        let dashboard = Dashboard(store: store, isMock: isMock)
+        let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
         _store = StateObject(wrappedValue: store)
         _dashboard = StateObject(wrappedValue: dashboard)
+        Self.sleepObserver = SleepObserver(dashboard: dashboard)
         if let path = env["BBBAR_SNAPSHOT"] {
             SnapshotExporter.export(store: store, dashboard: dashboard, to: path)
         }

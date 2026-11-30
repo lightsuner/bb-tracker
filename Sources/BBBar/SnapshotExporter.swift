@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import BBBarCore
 
 /// Для проверки вёрстки без клика по меню: BBBAR_MOCK=1 BBBAR_SNAPSHOT=/путь/menu.png
 /// Ждёт первое обновление, рисует содержимое меню в PNG и завершает приложение.

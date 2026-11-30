@@ -34,14 +34,14 @@ BBBAR_MOCK=1 BBBAR_SNAPSHOT=/tmp/menu.png .build/debug/BBBar
 ## Проверки
 
 ```bash
-swift run BBBarChecks
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
 ```
 
-Проверяются формула (примеры из обсуждения и октябрь 2026 по Riverside-1), Keychain, разбор виджетов 43 и 53 на JSON из APK и курсы ЕЦБ.
+Нужен Xcode (тесты на Swift Testing). Покрыта логика из `BBBarCore`: формула и центы, шкала цвета денег, полоса порога, формат чисел, разбор виджетов (JSON из APK), курсы ЕЦБ, снимок точки с пересчётом валют, клиент MoMa на тестовом сервере (перебор входа, запоминание, обновление токена, повторы), точки и пароли (память и Keychain), обновление данных (итог, отказ во входе, последний удачный снимок, смена коэффициента).
 
 ## Разработка в Xcode
 
-`open Package.swift`. Схема `BBBar` запускает приложение, `BBBarChecks` — проверки.
+`open Package.swift`. Схема `BBBar` запускает приложение, ⌘U — тесты.
 
 ## Известное
 
