@@ -1,0 +1,66 @@
+#!/bin/bash
+# Собирает build/BBBar.app — Universal (Apple Silicon + Intel), macOS 13+.
+# Работает и с Xcode, и только с Command Line Tools.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
+APP="$ROOT/build/BBBar.app"
+VERSION="${VERSION:-0.1.0}"
+
+build_arch() {
+    swift build -c release --product BBBar --triple "$1-apple-macosx13.0" --scratch-path "$ROOT/.build/$1" >&2
+    echo "$ROOT/.build/$1/release/BBBar"
+}
+
+echo "→ arm64" >&2
+ARM=$(build_arch arm64)
+echo "→ x86_64" >&2
+X86=$(build_arch x86_64)
+
+if [ ! -f "$ROOT/Resources/AppIcon.icns" ]; then
+    echo "→ icon" >&2
+    swift "$ROOT/scripts/make-icon.swift" "$ROOT/Resources" >&2
+fi
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+lipo -create "$ARM" "$X86" -output "$APP/Contents/MacOS/BBBar"
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.bestbarista.bbbar</string>
+    <key>CFBundleName</key><string>BBBar</string>
+    <key>CFBundleDisplayName</key><string>BBBar</string>
+    <key>CFBundleExecutable</key><string>BBBar</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+    <key>CFBundleVersion</key><string>${VERSION}</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <!-- По умолчанию только строка меню; в Dock появляется, пока открыто окно -->
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleDevelopmentRegion</key><string>ru</string>
+</dict>
+</plist>
+PLIST
+
+# Подпись. По умолчанию — локальный сертификат «BBBar Local Signing» из Keychain (если есть):
+# подпись не меняется между сборками, и Keychain не спрашивает доступ к паролям после каждой пересборки.
+# Без сертификата — ad-hoc. Для раздачи другим нужна подпись Developer ID + нотаризация.
+SIGN_IDENTITY="${SIGN_IDENTITY:-BBBar Local Signing}"
+if security find-certificate -c "$SIGN_IDENTITY" >/dev/null 2>&1; then
+    codesign --force --sign "$SIGN_IDENTITY" --options runtime "$APP"
+    echo "Signature: $SIGN_IDENTITY" >&2
+else
+    codesign --force --sign - --options runtime "$APP"
+    echo "Signature: ad-hoc (certificate \"${SIGN_IDENTITY}\" not found)" >&2
+fi
+
+echo "Done: $APP" >&2
+lipo -archs "$APP/Contents/MacOS/BBBar" >&2
