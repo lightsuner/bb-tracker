@@ -65,24 +65,31 @@ public struct SalesSummary: Equatable, Sendable {
 }
 
 public enum WidgetParsing {
+    /// Больше не бывает ни чашек, ни евро, ни id: всё, что больше, — мусор от сервера.
+    static let sanityLimit: Double = 1e12
+
+    /// Целое из ответа сервера. NaN, бесконечность и огромные числа — `nil`, а не падение приложения.
     static func int(_ value: Any?) -> Int? {
-        switch value {
-        case let v as Int: return v
-        case let v as Double: return Int(v)
-        case let v as NSNumber: return v.intValue
-        case let v as String: return Int(v) ?? Double(v).map { Int($0) }
-        default: return nil
+        if let v = value as? Int { return v.magnitude <= UInt(sanityLimit) ? v : nil }
+        if let v = value as? String, let i = Int(v.trimmingCharacters(in: .whitespaces)) {
+            return i.magnitude <= UInt(sanityLimit) ? i : nil
         }
+        guard let d = double(value) else { return nil }
+        return Int(d.rounded(.towardZero))
     }
 
+    /// Число из ответа сервера. NaN, бесконечность и огромные числа — `nil`.
     static func double(_ value: Any?) -> Double? {
+        let d: Double?
         switch value {
-        case let v as Double: return v
-        case let v as Int: return Double(v)
-        case let v as NSNumber: return v.doubleValue
-        case let v as String: return Double(v)
-        default: return nil
+        case let v as Double: d = v
+        case let v as Int: d = Double(v)
+        case let v as NSNumber: d = v.doubleValue
+        case let v as String: d = Double(v.trimmingCharacters(in: .whitespaces))
+        default: d = nil
         }
+        guard let d, d.isFinite, abs(d) <= sanityLimit else { return nil }
+        return d
     }
 
     public static func machineStatus(from json: Any) -> MachineStatus {

@@ -133,9 +133,14 @@ struct PointSnapshotTests {
 
     @Test("Нет курса для валюты → понятная ошибка")
     func missingRate() {
-        #expect(throws: MoMaError.self) {
+        #expect(throws: RatesError.missing(currency: "CZK", ratesLoaded: false)) {
             try PointSnapshot.make(point: point, data: data(["CZK": [.thisMonth: CardSales(amount: 1, transactions: 1)]]),
                                    rates: nil, coefficient: 0.52)
+        }
+        let eurOnly = ExchangeRates(date: "2026-11-27", perEuro: ["EUR": 1])
+        #expect(throws: RatesError.missing(currency: "CZK", ratesLoaded: true)) {
+            try PointSnapshot.make(point: point, data: data(["CZK": [.thisMonth: CardSales(amount: 1, transactions: 1)]]),
+                                   rates: eurOnly, coefficient: 0.52)
         }
     }
 
@@ -145,5 +150,53 @@ struct PointSnapshotTests {
         #expect(snapshot.thisMonth == nil)
         #expect(snapshot.estimate.revenue == 0)
         #expect(snapshot.estimate.share < 0)
+    }
+}
+
+@Suite("Числа от сервера")
+struct ServerNumberTests {
+    @Test("Мусор вместо чисел — пропускается, а не роняет приложение", arguments: [
+        "nan", "NaN", "inf", "-inf", "1e300", "-1e300", "9223372036854775807", "abc", "",
+    ] as [String])
+    func garbageStrings(_ text: String) {
+        #expect(WidgetParsing.int(text) == nil)
+        #expect(WidgetParsing.double(text) == nil)
+    }
+
+    @Test("Мусорные Double и огромные Int")
+    func garbageNumbers() {
+        for d in [Double.nan, .infinity, -.infinity, 1e300] {
+            #expect(WidgetParsing.int(d) == nil)
+            #expect(WidgetParsing.double(d) == nil)
+            #expect(WidgetParsing.int(NSNumber(value: d)) == nil)
+        }
+        #expect(WidgetParsing.int(Int.max) == nil)
+        #expect(WidgetParsing.int(Int.min) == nil)
+        #expect(WidgetParsing.int("-9223372036854775808") == nil)
+    }
+
+    @Test("Обычные числа читаются как раньше")
+    func normal() {
+        #expect(WidgetParsing.int(42) == 42)
+        #expect(WidgetParsing.int("42") == 42)
+        #expect(WidgetParsing.int(" 7 ") == 7)
+        #expect(WidgetParsing.int(41.9) == 41)
+        #expect(WidgetParsing.int("12.5") == 12)
+        #expect(WidgetParsing.double("10.5") == 10.5)
+        #expect(WidgetParsing.double(NSNumber(value: 3)) == 3)
+    }
+
+    @Test("Строка продаж с мусором не роняет разбор и не даёт NaN")
+    func garbageRow() throws {
+        let json: [String: Any] = ["data": [[], [
+            ["time_period_value": 46, "currency_descr": "EUR", "s_1_name": "Credit Card", "s_1": "nan", "t_1": "1e300"],
+            ["time_period_value": 41, "currency_descr": "EUR", "s_1_name": "Credit Card", "s_1": "12.5", "t_1": Double.infinity],
+        ]]]
+        let sales = WidgetParsing.salesSummary(from: json)
+        for period in SalesPeriod.allCases {
+            if let amount = sales?.byCurrency["EUR"]?[period]?.amount { #expect(amount.isFinite) }
+        }
+        #expect(WidgetParsing.machineStatus(from: ["data": [[["ACTIVE_MACHINES": "inf"]]]]).total == 0)
+        #expect(MoMaClient.jwtClaims("x.e30.y").isEmpty)   // {} — без падения
     }
 }

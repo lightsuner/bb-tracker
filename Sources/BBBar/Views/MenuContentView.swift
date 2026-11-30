@@ -1,5 +1,7 @@
+#if os(macOS)
 import AppKit
 import BBBarCore
+import BBBarUI
 import SwiftUI
 
 struct MenuContentView: View {
@@ -55,13 +57,13 @@ struct MenuContentView: View {
     private var totals: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
+                ProfitTitleView(font: .headline)
                 HStack(spacing: 6) {
-                    Text("Ваша доля за месяц").font(.headline)
+                    Text("по всем точкам, на сейчас").font(.caption).foregroundStyle(.secondary)
                     if dashboard.isMock {
                         Text("тестовые данные").font(.caption).padding(.horizontal, 6).background(.orange.opacity(0.25), in: Capsule())
                     }
                 }
-                Text("по всем точкам, на сейчас").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
@@ -120,3 +122,4 @@ private struct CardsHeightKey: PreferenceKey {
         value = max(value, nextValue())
     }
 }
+#endif

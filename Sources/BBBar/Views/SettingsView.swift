@@ -1,4 +1,6 @@
+#if os(macOS)
 import BBBarCore
+import BBBarUI
 import SwiftUI
 
 struct SettingsView: View {
@@ -10,7 +12,7 @@ struct SettingsView: View {
     @State private var editing: CoffeePoint?
     @State private var isAdding = false
     @State private var pendingDelete: CoffeePoint?
-    @State private var errorMessage: String?
+    @State private var errorMessage: UserError?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -45,7 +47,7 @@ struct SettingsView: View {
                 }
             }
             if let error = launchAtLogin.lastError {
-                Text(error).font(.caption).foregroundStyle(.red)
+                ErrorMessageView(error)
             }
 
             List {
@@ -88,7 +90,7 @@ struct SettingsView: View {
                 } label: { Label("Добавить точку", systemImage: "plus") }
                 Spacer()
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red).font(.caption)
+                    ErrorMessageView(errorMessage)
                 }
             }
         }
@@ -108,7 +110,7 @@ struct SettingsView: View {
         ) {
             Button("Удалить вместе с паролем", role: .destructive) {
                 guard let point = pendingDelete else { return }
-                do { try store.delete(point.id) } catch { errorMessage = error.localizedDescription }
+                do { try store.delete(point.id) } catch { errorMessage = UserError(error) }
                 pendingDelete = nil
             }
         } message: {
@@ -117,43 +119,38 @@ struct SettingsView: View {
     }
 }
 
-/// Форма добавления и изменения точки. Сохраняет только после успешного входа в MoMa.
+/// Форма добавления и изменения точки. Сохраняет только после успешного входа в MoMa (`PointDraft`).
 struct PointFormView: View {
     let existing: CoffeePoint?
 
     @EnvironmentObject private var store: PointStore
+    @EnvironmentObject private var dashboard: Dashboard
     @Environment(\.dismiss) private var dismiss
 
-    @State private var name = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var threshold = ProfitFormula.defaultThreshold
-    @State private var sharePercent: Double?
+    @State private var draft = PointDraft()
     @State private var isChecking = false
-    @State private var error: String?
-
-    private var isNew: Bool { existing == nil }
+    @State private var error: UserError?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isNew ? "Новая точка" : "Точка «\(existing?.name ?? "")»").font(.title3.bold())
+            Text(draft.isNew ? "Новая точка" : "Точка «\(existing?.name ?? "")»").font(.title3.bold())
 
             Form {
-                TextField("Название", text: $name)
-                TextField("Логин MoMa", text: $username)
+                TextField("Название", text: $draft.name)
+                TextField("Логин MoMa", text: $draft.username)
                     .textContentType(.username)
-                SecureField("Пароль MoMa", text: $password, prompt: Text(isNew ? "" : "оставить прежний"))
+                SecureField("Пароль MoMa", text: $draft.password, prompt: Text(draft.isNew ? "" : "оставить прежний"))
                     .textContentType(.password)
-                TextField("Порог, € в месяц", value: $threshold, format: .number)
-                TextField("Ваша доля, %", value: $sharePercent, format: .number)
+                TextField("Порог, € в месяц", value: $draft.threshold, format: .number)
+                TextField("Ваш % от прибыли точки", value: $draft.sharePercent, format: .number)
             }
 
-            Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша доля отрицательная.")
+            Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
             if let error {
-                Text(error).font(.callout).foregroundStyle(.red).textSelection(.enabled)
+                ErrorMessageView(error)
             }
 
             HStack {
@@ -165,59 +162,30 @@ struct PointFormView: View {
                     if isChecking {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text(needsLoginCheck ? "Проверить вход и сохранить" : "Сохранить")
+                        Text(draft.needsLoginCheck ? "Проверить вход и сохранить" : "Сохранить")
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!isValid || isChecking)
+                .disabled(!draft.isValid || isChecking)
             }
         }
         .padding(20)
         .frame(width: 440)
-        .onAppear {
-            guard let existing else { return }
-            name = existing.name
-            username = existing.username
-            threshold = existing.threshold
-            sharePercent = existing.sharePercent
-        }
-    }
-
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
-    private var trimmedUser: String { username.trimmingCharacters(in: .whitespaces) }
-
-    private var isValid: Bool {
-        !trimmedName.isEmpty && !trimmedUser.isEmpty && (!isNew || !password.isEmpty)
-            && threshold >= 0 && sharePercent.map { (0...100).contains($0) } == true
-    }
-
-    /// Вход проверяем для новой точки и при смене логина или пароля.
-    private var needsLoginCheck: Bool {
-        isNew || !password.isEmpty || trimmedUser != existing?.username
+        .onAppear { draft = PointDraft(existing: existing) }
     }
 
     private func save() async {
         error = nil
         isChecking = true
         defer { isChecking = false }
-
-        let point = CoffeePoint(
-            id: existing?.id ?? UUID(),
-            name: trimmedName,
-            username: trimmedUser,
-            threshold: threshold,
-            sharePercent: sharePercent ?? 0
-        )
         do {
-            if needsLoginCheck {
-                let pass = password.isEmpty ? (try store.password(for: point.id) ?? "") : password
-                try await MoMaClient(username: point.username, password: pass).signIn()
-            }
-            try store.upsert(point, password: password.isEmpty ? nil : password)
-            password = ""
+            let signIn = dashboard.isMock ? nil : PointDraft.moMaSignIn(baseURL: dashboard.configuration.baseURL)
+            try await draft.save(to: store, signIn: signIn)
+            draft.password = ""
             dismiss()
         } catch {
-            self.error = error.localizedDescription
+            self.error = UserError(error)
         }
     }
 }
+#endif

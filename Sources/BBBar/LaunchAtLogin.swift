@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import ServiceManagement
 import BBBarCore
@@ -9,7 +10,7 @@ final class LaunchAtLogin: ObservableObject {
     @Published private(set) var isEnabled = false
     /// macOS ждёт подтверждения в «Системные настройки → Основные → Объекты входа».
     @Published private(set) var needsApproval = false
-    @Published private(set) var lastError: String?
+    @Published private(set) var lastError: UserError?
 
     private static let initializedKey = "launchAtLogin.initialized"
     /// Где лежало приложение, когда объект входа регистрировали.
@@ -35,7 +36,9 @@ final class LaunchAtLogin: ObservableObject {
             }
             lastError = nil
         } catch {
-            lastError = error.localizedDescription
+            lastError = UserError(
+                message: enabled ? "Не удалось включить автозапуск: \(error.localizedDescription)" : "Не удалось выключить автозапуск: \(error.localizedDescription)",
+                details: "\((error as NSError).domain) \((error as NSError).code)")
         }
         refresh()
     }
@@ -60,3 +63,4 @@ final class LaunchAtLogin: ObservableObject {
         SMAppService.openSystemSettingsLoginItems()
     }
 }
+#endif

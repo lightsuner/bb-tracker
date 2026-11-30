@@ -1,0 +1,134 @@
+import BBBarCore
+import SwiftUI
+
+/// Содержимое виджета iPhone «Ваша прибыль». Здесь, а не в расширении, чтобы рисовать в тестах.
+/// Маленький (пол-ширины): месяц, итог, время. Средний (вся ширина): то же + до трёх точек.
+public struct SummaryWidgetView: View {
+    public enum Size: Sendable { case small, medium }
+
+    let summary: SharedSummary?
+    let size: Size
+    let now: Date
+
+    public static let pointLimit = 3
+
+    public init(summary: SharedSummary?, size: Size, now: Date = Date()) {
+        self.summary = summary
+        self.size = size
+        self.now = now
+    }
+
+    public var body: some View {
+        if let summary {
+            switch size {
+            case .small:
+                totals(summary)
+            case .medium:
+                HStack(alignment: .top, spacing: 12) {
+                    totals(summary).frame(maxWidth: 130, alignment: .leading)
+                    points(summary)
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                monthPill
+                Spacer(minLength: 0)
+                Text("Откройте BB Tracker, чтобы загрузить данные")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    private var monthPill: some View {
+        Text(ProfitTitle.month(of: now))
+            .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .background(Palette.marker.opacity(0.55), in: Capsule())
+    }
+
+    private func totals(_ summary: SharedSummary) -> some View {
+        let stale = summary.isStale(now: now)
+        return VStack(alignment: .leading, spacing: 2) {
+            monthPill
+            Spacer(minLength: 0)
+            Text("Ваша прибыль")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(summary.total.map(Money.eurCentsPlain) ?? "—")
+                .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .foregroundStyle(stale ? Color.secondary : Money.color(summary.total ?? 0, scale: summary.totalScale))
+                .privacySensitive()
+            Text(updatedText(summary, stale: stale))
+                .font(.caption2)
+                .foregroundStyle(stale ? Palette.negativeText : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    private func updatedText(_ summary: SharedSummary, stale: Bool) -> String {
+        let time = Calendar.current.isDate(summary.updatedAt, inSameDayAs: now)
+            ? summary.updatedAt.formatted(date: .omitted, time: .shortened)
+            : summary.updatedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        return stale ? "устарело, \(time)" : "обновлено \(time)"
+    }
+
+    private func points(_ summary: SharedSummary) -> some View {
+        let shown = summary.widgetPoints(limit: Self.pointLimit)
+        let hidden = summary.hiddenPointCount(limit: Self.pointLimit)
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(shown) { point in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(point.name).lineLimit(1)
+                        if point.hasError {
+                            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.negativeText)
+                        }
+                        Spacer(minLength: 4)
+                        Text(Money.signedEurCents(point.profit))
+                            .monospacedDigit()
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Money.color(point.profit, scale: point.scale))
+                            .lineLimit(1)
+                            .privacySensitive()
+                    }
+                    .font(.caption)
+                    ThresholdBar(revenue: point.revenue, threshold: point.threshold, height: 3)
+                }
+            }
+            if shown.isEmpty {
+                Text("Нет данных по точкам").font(.caption).foregroundStyle(.secondary)
+            }
+            if hidden > 0 {
+                Text("ещё \(Money.integer(hidden))").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+extension SharedSummary {
+    /// Пример для заставки виджета (галерея виджетов, пока данных нет).
+    public static var example: SharedSummary {
+        let scale = MoneyScale.point(threshold: 10_600, sharePercent: 8)
+        func point(_ name: String, _ profit: Double, _ revenue: Double) -> Point {
+            Point(id: UUID(), name: name, profit: profit, scale: scale, revenue: revenue, threshold: 10_600,
+                  todayRevenue: 320, todayCups: 120, hasError: false)
+        }
+        return SharedSummary(
+            total: 245.3,
+            totalScale: MoneyScale(min: -1_815, max: 3_600),
+            points: [point("Riverside-1", 120.05, 12_900), point("Riverside-2", 171.68, 13_900), point("Hilltop-1", -46.43, 9_200)],
+            pointCount: 3,
+            updatedAt: Date()
+        )
+    }
+}

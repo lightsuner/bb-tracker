@@ -4,7 +4,7 @@
 
 ## Что это
 
-BBBar — приложение для macOS в строке меню: выручка кофе-точек из MoMa и доля владельца в прибыли за месяц. Swift 6 + SwiftUI, macOS 13+, Universal (arm64 + x86_64), без сторонних зависимостей.
+BBBar — приложение для macOS в строке меню: выручка кофе-точек из MoMa и доля владельца в прибыли за месяц. Swift 6 + SwiftUI, macOS 13+, Universal (arm64 + x86_64), без сторонних зависимостей. Есть версия для iPhone (iOS 17+): `iOS/BBBar.xcodeproj`, общие `BBBarCore` и `BBBarUI`; план и статус — [docs/ios-plan.md](docs/ios-plan.md).
 
 Как приложение должно работать — [docs/spec.md](docs/spec.md). Откуда формула — [docs/profit-model.md](docs/profit-model.md). Протокол MoMa — [docs/moma/tui-spec.md](docs/moma/tui-spec.md), раздел 6.
 
@@ -13,6 +13,8 @@ BBBar — приложение для macOS в строке меню: выруч
 ```bash
 swift build                      # отладочная сборка
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тесты логики (Swift Testing, нужен Xcode)
+./scripts/test-all.sh            # все тесты: macOS, пакет в симуляторе iOS, приложение iPhone (mac | ios | phone — по отдельности)
+./scripts/install-ios.sh         # сборка и установка на подключённый iPhone (нужен Apple ID в Xcode → Settings → Accounts)
 ./scripts/build-app.sh           # build/BBBar.app: Universal, подпись «BBBar Local Signing»
 ./scripts/install.sh             # сборка + установка в /Applications + запуск (рабочая копия пользователя)
 ```
@@ -43,8 +45,11 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 | Путь | Что там |
 |---|---|
 | `Sources/BBBarCore` | Вся логика без UI: `ProfitFormula`, `MoneyScale`, `ThresholdBarLayout`, `Formats`, `MoMaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint`, `PointStore` (UserDefaults + Keychain), `Dashboard` (обновление, состояния, `PointSnapshot`, тестовые данные) |
-| `Sources/BBBar` | Только интерфейс: `BBBarApp`, `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Formatting` (`Money`, `Palette`), `Views/*` |
+| `Sources/BBBarUI` | Общий интерфейс macOS и iOS: `Formatting` (`Money`, `Palette`, `Color(hex:)`), `Components` (`ThresholdBar`, `AuthDot`, подписи периодов), `PointCardView` |
+| `Sources/BBBar` | Только интерфейс, только macOS (файлы в `#if os(macOS)`, `NotMacOS.swift` — пустая точка входа для сборки схемы под iOS): `BBBarApp`, `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Views/*` (меню, окно, настройки) |
 | `Tests/BBBarCoreTests` | Тесты логики + JSON виджетов из APK (`Fixtures/`) |
+| `iOS/` | Приложение для iPhone: `BBBar.xcodeproj` (цель `BBBarPhone`, общая схема, папки синхронизируются с диском — новые файлы подхватываются сами), `BBBar/` (экраны), `BBBarPhoneTests/` (Keychain внутри приложения), `BBBarPhoneUITests/` (UI-тесты в тестовом режиме) |
+| `Tests/BBBarUITests` | Тесты общего интерфейса: цвета, формат сумм, отрисовка карточки |
 | `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift` |
 | `docs/` | Спецификации |
 
@@ -55,14 +60,20 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 - **Формула** живёт в `BBBarCore/ProfitFormula.swift`: `(выручка за месяц − порог) × коэффициент × ваш %`, полный месячный порог, без прогноза и без деления порога по дням. Коэффициент по умолчанию 0,52, пользователь меняет его в настройках. Меняете формулу — обновите `docs/spec.md`, `docs/profit-model.md` и проверки.
 - **Без предустановок.** В коде нет данных конкретных точек (названий, порогов, долей). Единственное значение по умолчанию — порог 10.600 для новой точки.
 - **Секреты.** Пароли — только в Keychain, одной записью, читаются один раз за запуск (`PointStore`). Не логировать, не писать в файлы, не выводить в ошибках. Токены — только в памяти. Не менять `KeychainStore.service`, иначе пароли пользователя потеряются.
-- **Вход в MoMa.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали.
+- **Вход в MoMa.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали. Отказ хранится между запусками (`PointStore.rejectedSignIn`); снимает его только ручное обновление (`refresh(manual: true)` — кнопка «Обновить», потянуть вниз) и новый пароль или логин. Всё остальное — `manual: false`: таймер, запуск, пробуждение, возврат на экран iPhone, правка точек. 5xx при входе — не отказ. Рабочий вариант входа запоминается (`SignInRouteMemory`): при известном варианте 401/403 — одна попытка и стоп; 429 — стоп; вход один за раз (`MoMaClient.reauthenticate`). Не добавлять перебор или повторы поверх этого.
+- **Ответы сервера** в ошибках — только через `redactedSnippet` (без логина и пароля). Числа из JSON — только через `WidgetParsing.int/double` (отсекают NaN и мусор).
+- **Тестовые переменные** окружения — только через `Dashboard.Configuration.fromEnvironment`/`testServerURL`: сервер — только локальный.
+- **Форма точки** — `PointDraft` (`BBBarCore`): проверка полей, нужен ли вход, сохранение. Mac и iPhone рисуют только поля.
 - **Окна** из панели открывать через `WindowPresenter.present`, чтобы панель закрывалась и окно выходило вперёд. Новые окна помечать `.tracksDockVisibility()`.
 - **Обновления** публиковать одним изменением на всё обновление и только если данные изменились (как в `Dashboard.refreshOnce`) — иначе интерфейс перерисовывается лишний раз. Курсы ЕЦБ запрашивать только при выручке не в евро. Сеть — через `Dashboard.makeSession()` (без кэша). Автообновление на паузе во сне (`SleepObserver`).
 - **Строка меню** берёт из подписи одну картинку и красит её в один цвет; цветная сумма рисуется вместе с иконкой в одну картинку (`MenuBarAmount`).
+- **Формулировки.** Сумма пользователя — «ваша прибыль» (не «доля»); итог — «Ваша прибыль за [Ноябрь 2026]» (`ProfitTitleView`). «Ваш %» — только про процент. Ошибки — только через `UserError` / `ErrorMessageView`: понятный текст и что делать, коды и ответ сервера — в «Подробнее».
 - **Числа** выводить только через `Money` (обёртка над `BBBarCore/Formats`): формат берётся из региона системы. Не собирать числа вручную через `String(format:)` или `"\(value)"`.
 - **Цвета** брать из `Palette` (пастельные). Деньги (доли, итог, сумма в строке меню) красить только через `Money.color(value, scale:)` со шкалой `MoneyScale.point(point)` или `dashboard.totalScale` — 11 ступеней, см. `docs/spec.md`. Карточки — компактные: пользователь хочет видеть все точки без прокрутки и растягивания окна.
 - **Подпись.** `build-app.sh` подписывает локальным сертификатом «BBBar Local Signing», если он есть в Keychain. Без Team ID Keychain привязывает запись с паролями к cdhash сборки, поэтому после каждой пересборки macOS один раз спрашивает доступ — это ожидаемо. Не пересобирайте и не перезапускайте рабочее приложение пользователя без нужды. Полностью убрать запросы можно только подписью Apple Development (Team ID).
-- **Bundle id** Mac-приложения не менять: на нём настройки, объект входа и доступ к Keychain.
+- **Bundle id** — прежний у Mac (см. `SettingsMigration`), `com.turretlabs.bbbar` у iPhone. Не менять: на них настройки, объект входа и доступ к Keychain.
+- **Виджет iPhone** (`iOS/BBBarWidget`, виды — `SummaryWidgetView` в `BBBarUI`) сам в сеть не ходит и паролей не видит: читает `SharedSummary` из общей записи Keychain (`SharedSummaryStore.shared()`). App Group не использовать — бесплатный Apple ID её не даёт. В `iOS/BBBar.entitlements` первой должна идти основная группа приложения (`…com.turretlabs.bbbar`), иначе новые пароли попадут в общую группу и станут видны виджету; это проверяет `SharedSummaryKeychainTests`.
+- **iPhone.** На экране приложение называется «BB Tracker». Цель и схема — `BBBarPhone` (не `BBBar`: так называется цель пакета). `DEVELOPMENT_TEAM` в проект не записывать — его передаёт `install-ios.sh`. Если Xcode после выбора команды в Signing & Capabilities записал её в `project.pbxproj`, не коммитить это изменение.
 
 ## Как проверять изменения
 

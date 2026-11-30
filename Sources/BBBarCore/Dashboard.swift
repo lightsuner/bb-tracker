@@ -1,6 +1,11 @@
 import Combine
 import Foundation
 
+/// Выручку не в евро не пересчитать: курсы ЕЦБ не загрузились (`ratesLoaded == false`) или в них нет валюты.
+public enum RatesError: Error, Equatable, Sendable {
+    case missing(currency: String, ratesLoaded: Bool)
+}
+
 /// Выручка Credit Card и число продаж (≈ чашек) за период.
 public struct PeriodSales: Equatable, Sendable {
     public var revenue: Double
@@ -35,9 +40,9 @@ public struct PointSnapshot: Equatable, Sendable {
         for period in SalesPeriod.allCases {
             let revenue = try data.sales.totalEUR(period) { amount, currency in
                 if currency == "EUR" { return amount }
-                guard let rates else { throw MoMaError.badResponse("выручка в \(currency), а курс ЕЦБ не загрузился") }
+                guard let rates else { throw RatesError.missing(currency: currency, ratesLoaded: false) }
                 guard let value = rates.toEUR(amount, currency: currency) else {
-                    throw MoMaError.badResponse("нет курса ЕЦБ для \(currency)")
+                    throw RatesError.missing(currency: currency, ratesLoaded: true)
                 }
                 return value
             }
@@ -64,7 +69,8 @@ public struct PointSnapshot: Equatable, Sendable {
 public enum PointState: Equatable, Sendable {
     case loading
     case ok(PointSnapshot)
-    case failed(String)
+    /// Ошибка для человека (`UserError.message`) и подробности под «Подробнее».
+    case failed(UserError)
 }
 
 /// Состояние входа для индикатора в настройках.
@@ -106,13 +112,26 @@ public final class Dashboard: ObservableObject {
         }
 
         /// Из переменных окружения (только для проверок):
-        /// `BBBAR_REFRESH_SECONDS`, `BBBAR_BASE_URL`, `BBBAR_LOG_TIMING=1`.
+        /// `BBBAR_BASE_URL` — тестовый сервер, только на этом компьютере (127.0.0.1, localhost, ::1);
+        /// `BBBAR_REFRESH_SECONDS` — работает только вместе с тестовым сервером или `BBBAR_MOCK=1`;
+        /// `BBBAR_LOG_TIMING=1`. Чужой адрес или частое обновление настоящего MoMa так не подставить.
         public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> Configuration {
-            Configuration(
-                refreshInterval: env["BBBAR_REFRESH_SECONDS"].flatMap(TimeInterval.init) ?? 300,
-                baseURL: env["BBBAR_BASE_URL"].flatMap(URL.init(string:)) ?? MoMaClient.defaultBaseURL,
+            let testServer = testServerURL(env)
+            let testMode = testServer != nil || env["BBBAR_MOCK"] == "1"
+            let interval = testMode ? env["BBBAR_REFRESH_SECONDS"].flatMap(TimeInterval.init).flatMap { $0 > 0 ? $0 : nil } : nil
+            return Configuration(
+                refreshInterval: interval ?? 300,
+                baseURL: testServer ?? MoMaClient.defaultBaseURL,
                 logTiming: env["BBBAR_LOG_TIMING"] == "1"
             )
+        }
+
+        /// Адрес тестового сервера из `BBBAR_BASE_URL`, только если он на этом компьютере; иначе `nil`.
+        public static func testServerURL(_ env: [String: String] = ProcessInfo.processInfo.environment) -> URL? {
+            guard let raw = env["BBBAR_BASE_URL"], let url = URL(string: raw),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let host = url.host?.lowercased(), ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) else { return nil }
+            return url
         }
     }
 
@@ -139,9 +158,6 @@ public final class Dashboard: ObservableObject {
     public let configuration: Configuration
     private let rates: ExchangeRateService
     private var clients: [UUID: (signature: String, client: MoMaClient)] = [:]
-    /// Точки, где MoMa отклонил вход: по таймеру их не трогаем, чтобы не заблокировать аккаунт.
-    /// Снимается кнопкой «Обновить» или изменением логина/пароля.
-    private var rejectedSignIn: [UUID: String] = [:]
     private var refreshAgain = false
     private var timer: Timer?
     /// Пауза, пока Mac спит или экран выключен: не ходим в сеть впустую.
@@ -160,11 +176,12 @@ public final class Dashboard: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] value in self?.recalculate(coefficient: value) }
         guard configuration.autoRefresh else { return }
-        // Изменили точки в настройках — обновляем.
+        // Изменили точки в настройках — обновляем. Не вручную: правка порога или порядка
+        // не должна снимать отказ во входе (новый пароль или логин снимает его в `PointStore.upsert`).
         storeObserver = store.$points
             .dropFirst()
             .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
-            .sink { [weak self] _ in Task { await self?.refresh() } }
+            .sink { [weak self] _ in Task { await self?.refresh(manual: false) } }
         let timer = Timer(timeInterval: configuration.refreshInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, !self.isPaused else { return }
@@ -175,7 +192,9 @@ public final class Dashboard: ObservableObject {
         timer.tolerance = configuration.refreshInterval * 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        Task { await refresh() }
+        // Запуск — автоматическое обновление: точки с отказом во входе (`PointStore.rejectedSignIn`)
+        // не трогаем, пока пользователь не нажмёт «Обновить» или не сменит пароль.
+        Task { await refresh(manual: false) }
     }
 
     // MARK: - Сон и пробуждение
@@ -234,7 +253,14 @@ public final class Dashboard: ObservableObject {
     // MARK: - Обновление
 
     /// `manual` — по кнопке или после изменения точек: снимает блокировку после отказа во входе.
+    /// Таймер, запуск, пробуждение и (на iPhone) открытие приложения — не ручные.
     public func refresh(manual: Bool = true) async {
+        // Отдельная задача: если вызвавшую задачу отменят (на iPhone SwiftUI отменяет «потянуть вниз»,
+        // когда экран перерисовывается), запросы к MoMa не обрываются на полпути.
+        await Task { await self.performRefresh(manual: manual) }.value
+    }
+
+    private func performRefresh(manual: Bool) async {
         guard !isRefreshing else {
             // Точку добавили во время обновления — обновим ещё раз сразу после.
             refreshAgain = true
@@ -243,7 +269,7 @@ public final class Dashboard: ObservableObject {
         isRefreshing = true
         let started = Date()
         if manual {
-            rejectedSignIn.removeAll()
+            store.clearRejections()
             store.retryKeychainAccess()
         }
         await refreshOnce()
@@ -265,7 +291,9 @@ public final class Dashboard: ObservableObject {
     }
 
     private struct FetchError: Error, Sendable {
-        var message: String
+        var error: UserError
+        /// Запрос отменён — не ошибка: оставляем прошлое состояние точки.
+        var cancelled = false
     }
 
     private func refreshOnce() async {
@@ -283,11 +311,18 @@ public final class Dashboard: ObservableObject {
         var fetched: [FetchResult] = []
         await withTaskGroup(of: FetchResult.self) { group in
             for point in points {
-                if let message = rejectedSignIn[point.id] {
-                    states[point.id] = .failed(message + "\nАвтообновление остановлено — исправьте пароль или нажмите «Обновить».")
+                if let message = store.rejectedSignIn[point.id] {
+                    states[point.id] = .failed(.signInBlocked(message))
                     continue
                 }
-                let client = isMock ? nil : client(for: point)
+                let client: MoMaClient?
+                do {
+                    client = isMock ? nil : try self.client(for: point)
+                } catch {
+                    // Keychain не отдал пароль (доступ отклонён и т. п.) — это не «нет пароля».
+                    fetched.append(FetchResult(point: point, data: .failure(FetchError(error: UserError(error))), auth: .unknown))
+                    continue
+                }
                 group.addTask { [isMock] in await Self.fetch(point: point, client: client, mock: isMock) }
             }
             for await result in group { fetched.append(result) }
@@ -315,13 +350,16 @@ public final class Dashboard: ObservableObject {
                     newStates[id] = .ok(snapshot)
                     newSnapshots[id] = snapshot
                 } catch {
-                    newStates[id] = .failed(error.localizedDescription)
+                    newStates[id] = .failed(UserError(error))
                 }
+            case .failure(let error) where error.cancelled:
+                if case .loading? = newStates[id] { newStates[id] = nil }
+                continue
             case .failure(let error):
-                newStates[id] = .failed(error.message)
+                newStates[id] = .failed(error.error)
             }
             if result.auth != .unknown || newAuth[id] == nil { newAuth[id] = result.auth }
-            if case .rejected(let message) = result.auth { rejectedSignIn[id] = message }
+            if case .rejected(let message) = result.auth { store.setRejected(id, message: message) }
         }
         // Публикуем только изменившееся: если данные те же (например, ночью без продаж),
         // интерфейс не перерисовывается.
@@ -331,11 +369,10 @@ public final class Dashboard: ObservableObject {
     }
 
     /// Клиент пересоздаётся, если поменялся логин или пароль.
-    private func client(for point: CoffeePoint) -> MoMaClient? {
-        guard let password = ((try? store.password(for: point.id)) ?? nil), !password.isEmpty else { return nil }
+    private func client(for point: CoffeePoint) throws -> MoMaClient? {
+        guard let password = try store.password(for: point.id), !password.isEmpty else { return nil }
         let signature = "\(point.username)\u{0}\(password.hashValue)"
         if let cached = clients[point.id], cached.signature == signature { return cached.client }
-        rejectedSignIn[point.id] = nil
         auth[point.id] = nil
         let client = MoMaClient(username: point.username, password: password, baseURL: configuration.baseURL, session: configuration.session)
         clients[point.id] = (signature, client)
@@ -347,18 +384,21 @@ public final class Dashboard: ObservableObject {
             return FetchResult(point: point, data: .success(MockData.dashboard(for: point)), auth: .ok)
         }
         guard let client else {
-            return FetchResult(point: point, data: .failure(FetchError(message: "Нет пароля в Keychain — откройте настройки точки")), auth: .noCredentials)
+            return FetchResult(point: point, data: .failure(FetchError(error: .noPassword)), auth: .noCredentials)
         }
         do {
             return FetchResult(point: point, data: .success(try await client.fetchDashboard()), auth: .ok)
         } catch {
-            let message = error.localizedDescription
+            if UserError.isCancellation(error) {
+                return FetchResult(point: point, data: .failure(FetchError(error: UserError(error), cancelled: true)), auth: .unknown)
+            }
+            let userError = UserError(error)
             let auth: AuthStatus
             switch error as? MoMaError {
-            case .signInFailed?, .noToken?: auth = .rejected(message)
+            case .signInFailed?, .noToken?: auth = .rejected(userError.message)
             default: auth = await client.isSignedIn ? .ok : .unknown
             }
-            return FetchResult(point: point, data: .failure(FetchError(message: message)), auth: auth)
+            return FetchResult(point: point, data: .failure(FetchError(error: userError)), auth: auth)
         }
     }
 }

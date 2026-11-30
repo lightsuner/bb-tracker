@@ -1,14 +1,20 @@
 import BBBarCore
 import SwiftUI
 
-/// Компактная карточка точки в меню строки меню.
-struct PointCardView: View {
+/// Компактная карточка точки: панель строки меню на Mac, список точек на iPhone.
+public struct PointCardView: View {
     let point: CoffeePoint
     let state: PointState?
     /// Последний удачный снимок: показываем его, даже если текущее обновление упало.
     let snapshot: PointSnapshot?
 
-    var body: some View {
+    public init(point: CoffeePoint, state: PointState?, snapshot: PointSnapshot?) {
+        self.point = point
+        self.state = state
+        self.snapshot = snapshot
+    }
+
+    public var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             header
             if let s = snapshot {
@@ -22,12 +28,8 @@ struct PointCardView: View {
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
             }
-            if case .failed(let message) = state {
-                Text(message)
-                    .font(.caption2)
-                    .foregroundStyle(.red)
-                    .lineLimit(3)
-                    .textSelection(.enabled)
+            if case .failed(let error) = state {
+                ErrorMessageView(error, compact: true)
             }
         }
         .padding(.horizontal, 10)

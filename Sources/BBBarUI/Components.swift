@@ -4,17 +4,23 @@ import SwiftUI
 /// Полоса выручки с засечкой порога. Геометрия — `ThresholdBarLayout`:
 /// до порога засечка на 90%, после — пропорционально выручке (от 10% до 90%).
 /// До порога полоса светло-красная (доля в минусе), после — зелёная.
-struct ThresholdBar: View {
+public struct ThresholdBar: View {
     let revenue: Double
     let threshold: Double
     var height: CGFloat = 4
+
+    public init(revenue: Double, threshold: Double, height: CGFloat = 4) {
+        self.revenue = revenue
+        self.threshold = threshold
+        self.height = height
+    }
 
     /// Засечка выше полосы, чтобы её было видно на любом цвете.
     private var markerHeight: CGFloat { height + 8 }
     private var layout: ThresholdBarLayout { ThresholdBarLayout(revenue: revenue, threshold: threshold) }
     private var above: Bool { revenue >= threshold }
 
-    var body: some View {
+    public var body: some View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let layout = layout
@@ -38,10 +44,12 @@ struct ThresholdBar: View {
 }
 
 /// Индикатор входа в MoMa: зелёный — вход прошёл, красный — отклонён, серый — нет данных для входа или ещё не проверяли.
-struct AuthDot: View {
+public struct AuthDot: View {
     let status: AuthStatus
 
-    var body: some View {
+    public init(status: AuthStatus) { self.status = status }
+
+    public var body: some View {
         Circle()
             .fill(color)
             .frame(width: 10, height: 10)
@@ -68,7 +76,7 @@ struct AuthDot: View {
 }
 
 extension SalesPeriod {
-    var title: String {
+    public var title: String {
         switch self {
         case .today: return "Сегодня"
         case .yesterday: return "Вчера"

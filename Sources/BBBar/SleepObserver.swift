@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import BBBarCore
 
@@ -23,3 +24,4 @@ final class SleepObserver {
         }
     }
 }
+#endif

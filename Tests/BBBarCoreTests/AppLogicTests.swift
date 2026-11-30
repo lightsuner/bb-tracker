@@ -60,7 +60,7 @@ struct PointStoreTests {
         #expect(PointStore(defaults: defaults, passwordStorage: .memory).profitPerEuro == 0.6)
     }
 
-    @Test("Пароли в Keychain: одна запись, читается один раз")
+    @Test("Пароли в Keychain: одна запись, читается один раз", .enabled(if: keychainAvailable, "Keychain недоступен: нет приложения-хозяина"))
     func keychain() throws {
         let account = "tests-\(UUID().uuidString)"
         defer { try? KeychainStore.delete(account: account) }
@@ -77,7 +77,7 @@ struct PointStoreTests {
         #expect(try KeychainStore.loadAll(account: account) == [:])
     }
 
-    @Test("Старое название записи Keychain заменяется на английское")
+    @Test("Старое название записи Keychain заменяется на английское", .enabled(if: keychainAvailable, "Keychain недоступен: нет приложения-хозяина"))
     func keychainLabelRefresh() throws {
         let account = "tests-\(UUID().uuidString)"
         defer { try? KeychainStore.delete(account: account) }
@@ -187,6 +187,188 @@ struct DashboardTests {
 
         await dashboard.refresh(manual: true)
         #expect(server.requests.filter { $0.path.hasSuffix("signin") }.count == attempts * 2)
+    }
+
+    @Test("Отказ во входе переживает перезапуск: новый запуск не входит сам",
+          .enabled(if: keychainAvailable, "Keychain недоступен: нет приложения-хозяина"))
+    func rejectedSurvivesRelaunch() async throws {
+        let server = StubServer(handler: momaHandler(signIn: { _ in .text("wrong", status: 401) }))
+        let defaults = makeDefaults()
+        // Пароль в тестовой записи Keychain: как в жизни, он переживает перезапуск.
+        let account = "tests-\(UUID().uuidString)"
+        defer { try? KeychainStore.delete(account: account) }
+        let store = PointStore(defaults: defaults, passwordStorage: .keychain(account: account))
+        let point = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        try store.upsert(point, password: "bad")
+        let config = Dashboard.Configuration(baseURL: server.baseURL, session: server.session,
+                                             ratesURL: server.baseURL.appendingPathComponent("ecb.xml"), autoRefresh: false)
+        await Dashboard(store: store, configuration: config).refresh(manual: false)
+        let attempts = server.requests.filter { $0.path.hasSuffix("signin") }.count
+        #expect(attempts > 0)
+        #expect(store.rejectedSignIn[point.id] != nil)
+
+        // «Перезапуск»: новое хранилище на тех же настройках и той же записи Keychain.
+        let relaunched = PointStore(defaults: defaults, passwordStorage: .keychain(account: account))
+        #expect(relaunched.rejectedSignIn[point.id] != nil)
+        #expect(relaunched.hasPassword(for: point.id))
+        let dashboard = Dashboard(store: relaunched, configuration: config)
+        await dashboard.refresh(manual: false)
+        #expect(server.requests.filter { $0.path.hasSuffix("signin") }.count == attempts)
+        guard case .failed? = dashboard.states[point.id] else { Issue.record("ожидалась ошибка"); return }
+
+        // Ручное обновление пробует снова.
+        await dashboard.refresh(manual: true)
+        #expect(server.requests.filter { $0.path.hasSuffix("signin") }.count == attempts * 2)
+    }
+
+    @Test("Новый пароль или логин снимает отказ, изменение порога — нет")
+    func newPasswordClearsRejection() throws {
+        let defaults = makeDefaults()
+        let store = PointStore(defaults: defaults, passwordStorage: .memory)
+        var point = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        try store.upsert(point, password: "bad")
+        store.setRejected(point.id, message: "Неверный пароль")
+        point.threshold = 9_000
+        try store.upsert(point, password: nil)
+        #expect(store.rejectedSignIn[point.id] == "Неверный пароль")
+        try store.upsert(point, password: "good")
+        #expect(store.rejectedSignIn[point.id] == nil)
+        #expect(PointStore(defaults: defaults, passwordStorage: .memory).rejectedSignIn.isEmpty)
+
+        store.setRejected(point.id, message: "x")
+        point.username = "b"
+        try store.upsert(point, password: nil)
+        #expect(store.rejectedSignIn[point.id] == nil)
+
+        store.setRejected(point.id, message: "x")
+        try store.delete(point.id)
+        #expect(store.rejectedSignIn.isEmpty)
+    }
+
+    @Test("Запуск — автоматическое обновление: после отказа вход не повторяется")
+    func launchIsAutomatic() async throws {
+        let server = StubServer(handler: momaHandler(signIn: { _ in .text("wrong", status: 401) }))
+        let store = PointStore(defaults: makeDefaults(), passwordStorage: .memory)
+        let point = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        try store.upsert(point, password: "bad")
+        store.setRejected(point.id, message: "Неверный пароль")
+        let dashboard = Dashboard(store: store, configuration: .init(
+            baseURL: server.baseURL, session: server.session,
+            ratesURL: server.baseURL.appendingPathComponent("ecb.xml"), autoRefresh: true))
+        for _ in 0..<50 where dashboard.lastRefresh == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(dashboard.lastRefresh != nil)
+        #expect(server.requests.filter { $0.path.hasSuffix("signin") }.isEmpty)
+        _ = dashboard
+    }
+
+    @Test("Правка точек и порядок не сбрасывают отказ во входе")
+    func editsKeepRejection() async throws {
+        let server = StubServer(handler: momaHandler(signIn: { request in
+            request.json.values.contains { ($0 as? String) == "a" } ? .text("wrong", status: 401) : .json(["data": ["token": makeJWT()]])
+        }))
+        let store = PointStore(defaults: makeDefaults(), passwordStorage: .memory)
+        var a = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        let b = CoffeePoint(name: "B", username: "b", sharePercent: 2)
+        try store.upsert(a, password: "bad")
+        try store.upsert(b, password: "good")
+        store.setRejected(a.id, message: "Неверный пароль")
+        let dashboard = Dashboard(store: store, configuration: .init(
+            baseURL: server.baseURL, session: server.session,
+            ratesURL: server.baseURL.appendingPathComponent("ecb.xml"), autoRefresh: true))
+        for _ in 0..<100 where dashboard.lastSnapshots[b.id] == nil { try await Task.sleep(nanoseconds: 20_000_000) }
+        let first = try #require(dashboard.lastRefresh)
+
+        a.threshold = 9_000
+        try store.upsert(a, password: nil)
+        store.move(from: IndexSet(integer: 1), to: 0)
+        for _ in 0..<100 where dashboard.lastRefresh == first || dashboard.isRefreshing { try await Task.sleep(nanoseconds: 20_000_000) }
+        #expect(dashboard.lastRefresh != first)
+        let signInsForA = server.requests.filter { $0.path.hasSuffix("signin") && $0.json.values.contains { ($0 as? String) == "a" } }
+        #expect(signInsForA.isEmpty)
+        #expect(store.rejectedSignIn[a.id] != nil)
+    }
+
+    @Test("Сбой сервера при входе — не отказ: точка не блокируется")
+    func serverErrorIsNotRejection() async throws {
+        let server = StubServer(handler: momaHandler(signIn: { _ in .text("down", status: 503) }))
+        let point = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        let dashboard = try make(server, points: [(point, "p")])
+        await dashboard.refresh(manual: false)
+        #expect(dashboard.store.rejectedSignIn.isEmpty)
+        #expect(dashboard.authStatus(for: point) == .unknown)
+        await dashboard.refresh(manual: false)
+        #expect(server.requests.filter { $0.path.hasSuffix("signin") }.count == 2)
+    }
+
+    @Test("Ошибки на карточке — понятным текстом")
+    func readableStates() async throws {
+        let server = StubServer(handler: momaHandler(signIn: { request in
+            request.json.values.contains { ($0 as? String) == "bad" } ? .text("wrong", status: 401) : .json(["data": ["token": makeJWT()]])
+        }))
+        let wrong = CoffeePoint(name: "W", username: "bad", sharePercent: 8)
+        let noPass = CoffeePoint(name: "N", username: "n", sharePercent: 8)
+        let down = CoffeePoint(name: "D", username: "d", sharePercent: 8)
+        let dashboard = try make(server, points: [(wrong, "x"), (noPass, nil), (down, "p")])
+        server.setHandler { request in
+            if request.path == "/v1/dashboard/get-widget-data" { return .text("<html>oops</html>", status: 502) }
+            return request.json.values.contains { ($0 as? String) == "bad" } ? .text("wrong", status: 401) : .json(["data": ["token": makeJWT()]])
+        }
+        await dashboard.refresh(manual: false)
+        func failure(_ p: CoffeePoint) -> UserError? { if case .failed(let e)? = dashboard.states[p.id] { return e }; return nil }
+        #expect(failure(wrong)?.message.contains("логин или пароль") == true)
+        #expect(failure(noPass) == .noPassword)
+        #expect(failure(down)?.message.contains("Сервер MoMa") == true)
+        #expect(failure(down)?.message.contains("502") == true)
+        #expect(failure(down)?.message.contains("<html>") == false)
+
+        // Повторное автообновление: отказ сохранён, текст объясняет, что делать.
+        await dashboard.refresh(manual: false)
+        #expect(failure(wrong)?.message.contains("Автообновление этой точки остановлено") == true)
+    }
+
+    @Test("Отмена задачи, которая вызвала обновление (потянуть вниз на iPhone), не обрывает запросы")
+    func cancelledCallerStillRefreshes() async throws {
+        let server = StubServer(handler: momaHandler())
+        let point = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        let dashboard = try make(server, points: [(point, "p")])
+        let task = Task { await dashboard.refresh(manual: true) }
+        task.cancel()
+        await task.value
+        guard case .ok? = dashboard.states[point.id] else {
+            Issue.record("ожидались данные, а не \(String(describing: dashboard.states[point.id]))"); return
+        }
+        #expect(dashboard.authStatus(for: point) == .ok)
+    }
+
+    @Test("Отменённый запрос — не ошибка: остаётся прошлый снимок без «отменено»")
+    func cancelledRequestIsNotAnError() async throws {
+        let server = StubServer(handler: momaHandler())
+        let point = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        let dashboard = try make(server, points: [(point, "p")])
+        await dashboard.refresh()
+        let before = dashboard.lastSnapshots[point.id]
+        #expect(before != nil)
+        #expect(UserError.isCancellation(URLError(.cancelled)))
+        #expect(UserError.isCancellation(CancellationError()))
+        #expect(!UserError.isCancellation(URLError(.timedOut)))
+    }
+
+    @Test("Тестовые переменные: сервер только на этом компьютере, частота — только в тестовом режиме")
+    func environmentOverrides() {
+        typealias C = Dashboard.Configuration
+        #expect(C.fromEnvironment([:]).baseURL == MoMaClient.defaultBaseURL)
+        #expect(C.fromEnvironment([:]).refreshInterval == 300)
+        for local in ["http://127.0.0.1:8765", "http://localhost:8765", "https://[::1]:8443"] {
+            #expect(C.fromEnvironment(["BBBAR_BASE_URL": local]).baseURL.absoluteString == local)
+        }
+        for foreign in ["https://evil.example", "http://192.168.1.5:8765", "http://127.0.0.1.evil.example", "", "не адрес", "file:///tmp"] {
+            #expect(C.testServerURL(["BBBAR_BASE_URL": foreign]) == nil)
+            #expect(C.fromEnvironment(["BBBAR_BASE_URL": foreign]).baseURL == MoMaClient.defaultBaseURL)
+        }
+        #expect(C.fromEnvironment(["BBBAR_REFRESH_SECONDS": "1"]).refreshInterval == 300)          // настоящий MoMa — не чаще
+        #expect(C.fromEnvironment(["BBBAR_REFRESH_SECONDS": "1", "BBBAR_MOCK": "1"]).refreshInterval == 1)
+        #expect(C.fromEnvironment(["BBBAR_REFRESH_SECONDS": "1", "BBBAR_BASE_URL": "http://127.0.0.1:8765"]).refreshInterval == 1)
+        #expect(C.fromEnvironment(["BBBAR_REFRESH_SECONDS": "0", "BBBAR_MOCK": "1"]).refreshInterval == 300)
     }
 
     @Test("Ошибка обновления: остаётся последний удачный снимок")

@@ -7,7 +7,7 @@ import Foundation
 ///   Пример: пороги 10 600 / 9 500 / 10 350 при долях 8 / 8 / 2% → итог от −1 815 € до +3 600 €.
 ///
 /// Положение суммы на шкале (−1…1) делится на 11 уровней: 4 в минусе, около нуля, 6 в плюсе.
-public struct MoneyScale: Equatable, Sendable {
+public struct MoneyScale: Codable, Equatable, Sendable {
     /// Прибыль точки, которой соответствует верх шкалы.
     public static let maxPointProfit = 20_000.0
 

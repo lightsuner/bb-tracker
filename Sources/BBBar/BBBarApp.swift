@@ -1,5 +1,7 @@
+#if os(macOS)
 import AppKit
 import BBBarCore
+import BBBarUI
 import SwiftUI
 
 @main
@@ -15,14 +17,16 @@ struct BBBarApp: App {
         let env = ProcessInfo.processInfo.environment
         let isMock = env["BBBAR_MOCK"] == "1"
         // Проверка на локальном тестовом сервере: тестовые точки, настоящий клиент MoMa, без Keychain.
-        let fakeServer = env["BBBAR_BASE_URL"] != nil
+        // Только адрес на этом компьютере: чужой сервер так не подставить.
+        let fakeServer = Dashboard.Configuration.testServerURL(env) != nil
         // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
         let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
         let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
         _store = StateObject(wrappedValue: store)
         _dashboard = StateObject(wrappedValue: dashboard)
         Self.sleepObserver = SleepObserver(dashboard: dashboard)
-        if let path = env["BBBAR_SNAPSHOT"] {
+        // Картинка — только в тестовых режимах: настоящие суммы в файл не пишем.
+        if let path = env["BBBAR_SNAPSHOT"], isMock || fakeServer {
             SnapshotExporter.export(store: store, dashboard: dashboard, to: path)
         }
     }
@@ -30,7 +34,7 @@ struct BBBarApp: App {
     /// Обычный запуск (не тестовый режим и не рендер в картинку).
     private static var isRegularRun: Bool {
         let env = ProcessInfo.processInfo.environment
-        return env["BBBAR_MOCK"] != "1" && env["BBBAR_SNAPSHOT"] == nil && env["BBBAR_BASE_URL"] == nil
+        return env["BBBAR_MOCK"] != "1" && Dashboard.Configuration.testServerURL(env) == nil
     }
 
     var body: some Scene {
@@ -123,3 +127,4 @@ enum MenuBarAmount {
         return image
     }
 }
+#endif

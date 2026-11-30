@@ -26,7 +26,8 @@ struct MoMaClientTests {
         do {
             try await client.signIn()
             Issue.record("вход не должен пройти")
-        } catch let MoMaError.signInFailed(detail) {
+        } catch let MoMaError.signInFailed(status, detail) {
+            #expect(status == 401)
             #expect(detail.components(separatedBy: "\n").count == MoMaClient.signInRoutes.count)
             #expect(!detail.contains("TopSecret123"))
         } catch {
@@ -39,7 +40,8 @@ struct MoMaClientTests {
     func signInStopsOnServerError() async {
         let server = StubServer { _ in .text("down", status: 503) }
         let client = MoMaClient(username: "u", password: "p", baseURL: server.baseURL, session: server.session)
-        await #expect(throws: MoMaError.self) { try await client.signIn() }
+        // Сбой сервера — не отказ во входе: точку не блокируем.
+        await #expect(throws: MoMaError.http(path: "/v1/auth/signin", status: 503, body: "down")) { try await client.signIn() }
         #expect(server.requests.count == 1)
     }
 

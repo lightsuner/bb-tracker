@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Security
 @testable import BBBarCore
 
 /// JSON из APK MoMa (Tests/BBBarCoreTests/Fixtures).
@@ -152,3 +153,19 @@ func momaHandler(
         }
     }
 }
+
+/// Доступен ли Keychain тестам. В симуляторе iOS тесты пакета идут без приложения-хозяина,
+/// и Keychain отвечает `errSecMissingEntitlement` (-34018). Такие тесты там пропускаются
+/// и проверяются в тестах iOS-приложения (docs/ios-plan.md, этап 4).
+let keychainAvailable: Bool = {
+    let account = "tests-probe-\(UUID().uuidString)"
+    defer { try? KeychainStore.delete(account: account) }
+    do {
+        try KeychainStore.setData(Data("probe".utf8), account: account)
+        return true
+    } catch KeychainStore.KeychainError.unexpectedStatus(let status) where status == errSecMissingEntitlement {
+        return false
+    } catch {
+        return true   // другая ошибка — пусть тест упадёт и покажет её
+    }
+}()

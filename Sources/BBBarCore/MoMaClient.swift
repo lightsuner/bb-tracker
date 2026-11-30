@@ -1,7 +1,8 @@
 import Foundation
 
 public enum MoMaError: LocalizedError, Equatable {
-    case signInFailed(String)
+    /// MoMa отклонил вход: `status` — код последней попытки (401, 403, 429…), `detail` — все попытки.
+    case signInFailed(status: Int, detail: String)
     case noToken
     case http(path: String, status: Int, body: String)
     case badResponse(String)
@@ -10,7 +11,7 @@ public enum MoMaError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .signInFailed(let detail): return "\(Self.signInPrefix):\n\(detail)"
+        case .signInFailed(_, let detail): return "\(Self.signInPrefix):\n\(detail)"
         case .noToken: return "MoMa ответил на вход, но без токена"
         case .http(let path, let status, let body): return "\(path): HTTP \(status) \(body)"
         case .badResponse(let detail): return "Непонятный ответ MoMa: \(detail)"
@@ -30,12 +31,40 @@ public struct DashboardData: Sendable {
     }
 }
 
+/// Какой вариант входа сработал на сервере (номер в `MoMaClient.signInRoutes`). Общий для всех аккаунтов
+/// и запусков: перебор вариантов нужен один раз, дальше неверный пароль — ровно одна неудачная попытка.
+public final class SignInRouteMemory: @unchecked Sendable {
+    public static let shared = SignInRouteMemory(defaults: .standard)
+
+    private let defaults: UserDefaults
+    private let lock = NSLock()
+
+    public init(defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    private func key(_ baseURL: URL) -> String { "moma.signInRoute.\(baseURL.host ?? baseURL.absoluteString)" }
+
+    public func index(for baseURL: URL) -> Int? {
+        lock.withLock {
+            guard let i = defaults.object(forKey: key(baseURL)) as? Int, MoMaClient.signInRoutes.indices.contains(i) else { return nil }
+            return i
+        }
+    }
+
+    public func set(_ index: Int?, for baseURL: URL) {
+        lock.withLock {
+            if let index { defaults.set(index, forKey: key(baseURL)) } else { defaults.removeObject(forKey: key(baseURL)) }
+        }
+    }
+}
+
 /// Клиент MoMa для одного аккаунта. Протокол — docs/moma/tui-spec.md, раздел 6.
 /// Токены живут только в памяти.
 public actor MoMaClient {
     public static let defaultBaseURL = URL(string: "https://moma-api.nayax.com")!
     /// Варианты входа по порядку. Основной путь из APK — /v1/auth/signin; имя поля в теле точно не известно.
-    /// Удачный вариант запоминается, чтобы не слать лишних неудачных входов.
+    /// Удачный вариант запоминается (`SignInRouteMemory`), чтобы не слать лишних неудачных входов.
     static let signInRoutes: [(path: String, field: String)] = [
         ("/v1/auth/signin", "username"),
         ("/v1/auth/signin", "userName"),
@@ -57,13 +86,22 @@ public actor MoMaClient {
     private var entityId: Int?
     /// Раскладка запрашивается один раз; два виджета, которые грузятся параллельно, ждут один и тот же запрос.
     private var layoutTask: Task<[Int: WidgetParsing.WidgetLayout], Never>?
-    private var workingRoute: (path: String, field: String)?
+    private let routes: SignInRouteMemory
+    /// Вход или обновление токена, который уже идёт: параллельные запросы ждут его, а не входят каждый сам.
+    private var authTask: Task<Void, Error>?
 
-    public init(username: String, password: String, baseURL: URL = MoMaClient.defaultBaseURL, session: URLSession = .shared) {
+    public init(
+        username: String,
+        password: String,
+        baseURL: URL = MoMaClient.defaultBaseURL,
+        session: URLSession = .shared,
+        routes: SignInRouteMemory = .shared
+    ) {
         self.username = username
         self.password = password
         self.baseURL = baseURL
         self.session = session
+        self.routes = routes
     }
 
     /// Вход прошёл и токен есть.
@@ -72,20 +110,57 @@ public actor MoMaClient {
     // MARK: - Сессия
 
     public func signIn() async throws {
-        let routes = workingRoute.map { [$0] } ?? Self.signInRoutes
+        try await reauthenticate(renewFirst: false)
+    }
+
+    /// Один вход (или обновление токена) за раз: кто пришёл, пока он идёт, ждёт его результата.
+    private func reauthenticate(renewFirst: Bool) async throws {
+        if let authTask {
+            try await authTask.value
+            return
+        }
+        let task = Task {
+            if renewFirst, await self.renew() { return }
+            try await self.performSignIn()
+        }
+        authTask = task
+        defer { authTask = nil }
+        try await task.value
+    }
+
+    /// Правила, чтобы MoMa не заблокировал аккаунт:
+    /// - вариант входа известен → одна попытка; 401/403 — это отказ, дальше не пробуем;
+    /// - вариант не известен (самый первый вход на сервер) → перебор, пока сервер не скажет «не тот запрос»;
+    /// - 429 «слишком много попыток» и 5xx — сразу стоп;
+    /// - известный вариант ответил 400/404/422 (сервер изменился) — забываем его и перебираем заново.
+    private func performSignIn() async throws {
+        let known = routes.index(for: baseURL)
+        let order = known.map { [$0] } ?? Array(Self.signInRoutes.indices)
         var attempts: [String] = []
-        for route in routes {
+        var lastStatus = 0
+        accessToken = nil
+        for index in order {
+            let route = Self.signInRoutes[index]
             let (status, data) = try await send("POST", route.path, body: [route.field: username, "password": password], authorized: false)
             if (200..<300).contains(status) {
                 try applySession(from: data)
-                workingRoute = route
+                routes.set(index, for: baseURL)
                 return
             }
-            attempts.append("\(route.path) {\(route.field)} → HTTP \(status) \(Self.snippet(data, limit: 120))")
-            // Сервер упал — дальше перебирать бессмысленно.
-            if status >= 500 { break }
+            // Сервер упал — это не отказ во входе: точку не блокируем, автообновление попробует позже.
+            if status >= 500 { throw MoMaError.http(path: route.path, status: status, body: redactedSnippet(data)) }
+            lastStatus = status
+            attempts.append("\(route.path) {\(route.field)} → HTTP \(status) \(redactedSnippet(data, limit: 120))")
+            if status == 429 { break }
+            if known != nil {
+                if [400, 404, 405, 422].contains(status) {
+                    routes.set(nil, for: baseURL)
+                    return try await performSignIn()
+                }
+                break
+            }
         }
-        throw MoMaError.signInFailed(attempts.joined(separator: "\n"))
+        throw MoMaError.signInFailed(status: lastStatus, detail: attempts.joined(separator: "\n"))
     }
 
     private func renew() async -> Bool {
@@ -102,9 +177,10 @@ public actor MoMaClient {
         if let accessToken, !accessToken.isEmpty {
             guard let expiresAt else { return }
             if Date() < expiresAt.addingTimeInterval(-60) { return }
-            if await renew() { return }
+            try await reauthenticate(renewFirst: true)
+            return
         }
-        try await signIn()
+        try await reauthenticate(renewFirst: false)
     }
 
     private func applySession(from data: Data) throws {
@@ -144,7 +220,10 @@ public actor MoMaClient {
         if let layoutTask { return await layoutTask.value }
         let task = Task { await self.loadLayout() }
         layoutTask = task
-        return await task.value
+        let layout = await task.value
+        // Не загрузилась — не запоминаем пустую навсегда, попробуем при следующем обновлении.
+        if layout.isEmpty { layoutTask = nil }
+        return layout
     }
 
     private func loadLayout() async -> [Int: WidgetParsing.WidgetLayout] {
@@ -191,16 +270,18 @@ public actor MoMaClient {
             }
             last = (status, data)
         }
-        throw MoMaError.http(path: "виджет \(type)", status: last?.0 ?? 0, body: Self.snippet(last?.1 ?? Data()))
+        throw MoMaError.http(path: "виджет \(type)", status: last?.0 ?? 0, body: redactedSnippet(last?.1 ?? Data()))
     }
 
     // MARK: - HTTP
 
     private func authorizedRequest(_ method: String, _ path: String, body: [String: Any]?) async throws -> (Int, Data) {
         try await ensureSession()
+        let tokenUsed = accessToken
         let first = try await send(method, path, body: body, authorized: true)
         guard first.0 == 401 else { return first }
-        if !(await renew()) { try await signIn() }
+        // Токен уже обновил параллельный запрос — просто повторяем с новым.
+        if accessToken == tokenUsed { try await reauthenticate(renewFirst: true) }
         return try await send(method, path, body: body, authorized: true)
     }
 
@@ -220,6 +301,15 @@ public actor MoMaClient {
     }
 
     // MARK: - Вспомогательное
+
+    /// Начало ответа сервера для «Подробнее» — без логина и пароля, даже если сервер их повторил.
+    func redactedSnippet(_ data: Data, limit: Int = 200) -> String {
+        var text = Self.snippet(data, limit: 2_000)
+        for secret in [password, username] where secret.count >= 2 {
+            text = text.replacingOccurrences(of: secret, with: "•••")
+        }
+        return String(text.prefix(limit))
+    }
 
     static func snippet(_ data: Data, limit: Int = 200) -> String {
         String(String(data: data, encoding: .utf8)?.prefix(limit) ?? "")

@@ -19,8 +19,14 @@ public final class PointStore: ObservableObject {
         didSet { defaults.set(profitPerEuro, forKey: Self.coefficientKey) }
     }
 
+    /// Точки, где MoMa отклонил вход: id → текст ошибки. Хранится между запусками,
+    /// чтобы автообновление (и запуск приложения) не входило снова с тем же неверным паролем
+    /// и MoMa не заблокировал аккаунт. Снимается ручным обновлением, новым паролем или логином.
+    public private(set) var rejectedSignIn: [UUID: String] = [:]
+
     static let pointsKey = "points.v1"
     static let coefficientKey = "profitPerEuro"
+    static let rejectedKey = "rejectedSignIn.v1"
 
     private let defaults: UserDefaults
     private let storage: PasswordStorage
@@ -38,6 +44,8 @@ public final class PointStore: ObservableObject {
     }
 
     private func load() {
+        let rejected = defaults.dictionary(forKey: Self.rejectedKey) as? [String: String] ?? [:]
+        rejectedSignIn = Dictionary(uniqueKeysWithValues: rejected.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
         guard let data = defaults.data(forKey: Self.pointsKey),
               let decoded = try? JSONDecoder().decode([CoffeePoint].self, from: data) else { return }
         points = decoded
@@ -46,6 +54,30 @@ public final class PointStore: ObservableObject {
     private func save() {
         if let data = try? JSONEncoder().encode(points) {
             defaults.set(data, forKey: Self.pointsKey)
+        }
+    }
+
+    // MARK: - Отказ во входе
+
+    /// `message == nil` — снять отказ.
+    public func setRejected(_ id: UUID, message: String?) {
+        guard rejectedSignIn[id] != message else { return }
+        rejectedSignIn[id] = message
+        saveRejected()
+    }
+
+    /// Ручное «Обновить»: пробуем войти во все точки снова.
+    public func clearRejections() {
+        guard !rejectedSignIn.isEmpty else { return }
+        rejectedSignIn.removeAll()
+        saveRejected()
+    }
+
+    private func saveRejected() {
+        if rejectedSignIn.isEmpty {
+            defaults.removeObject(forKey: Self.rejectedKey)
+        } else {
+            defaults.set(Dictionary(uniqueKeysWithValues: rejectedSignIn.map { ($0.key.uuidString, $0.value) }), forKey: Self.rejectedKey)
         }
     }
 
@@ -97,6 +129,10 @@ public final class PointStore: ObservableObject {
             all[point.id] = password
             try storePasswords(all)
         }
+        let old = points.first { $0.id == point.id }
+        if password != nil || (old != nil && old?.username != point.username) {
+            setRejected(point.id, message: nil)
+        }
         if let index = points.firstIndex(where: { $0.id == point.id }) {
             points[index] = point
         } else {
@@ -110,6 +146,7 @@ public final class PointStore: ObservableObject {
         all[id] = nil
         try storePasswords(all)
         points.removeAll { $0.id == id }
+        setRejected(id, message: nil)
         save()
     }
 
@@ -131,6 +168,7 @@ public final class PointStore: ObservableObject {
         let defaults = UserDefaults(suiteName: "com.bestbarista.bbbar.mock") ?? .standard
         defaults.removeObject(forKey: pointsKey)
         defaults.removeObject(forKey: coefficientKey)
+        defaults.removeObject(forKey: rejectedKey)
         let store = PointStore(defaults: defaults, passwordStorage: .memory)
         let count = count ?? Int(ProcessInfo.processInfo.environment["BBBAR_MOCK_COUNT"] ?? "") ?? 3
         store.points = (1...max(count, 1)).map {

@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 import BBBarCore
@@ -90,3 +91,4 @@ extension View {
         background(WindowAccessor(onWindow: onWindow).frame(width: 0, height: 0))
     }
 }
+#endif

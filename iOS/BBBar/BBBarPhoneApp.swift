@@ -1,0 +1,65 @@
+import BBBarCore
+import BBBarUI
+import SwiftUI
+
+@main
+struct BBBarPhoneApp: App {
+    @MainActor private static var widgetBridge: WidgetBridge?
+    @StateObject private var store: PointStore
+    @StateObject private var dashboard: Dashboard
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let env = ProcessInfo.processInfo.environment
+        // BBBAR_MOCK=1 — тестовые точки без сети и Keychain (UI-тесты, снимки экрана).
+        // BBBAR_BASE_URL — тестовые точки с паролями в памяти и настоящим клиентом MoMa на другом сервере
+        // (тестовый сервер или закрытый порт — проверка ошибок). Ваши точки и Keychain не трогаются.
+        let isMock = env["BBBAR_MOCK"] == "1"
+        let testServer = Dashboard.Configuration.testServerURL(env) != nil
+        let store = isMock || testServer ? PointStore.demo(withPasswords: testServer) : PointStore()
+        _store = StateObject(wrappedValue: store)
+        let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
+        _dashboard = StateObject(wrappedValue: dashboard)
+        // Виджет — только с настоящими данными: тестовые режимы его не трогают.
+        if !isMock && !testServer {
+            Self.widgetBridge = WidgetBridge(dashboard: dashboard)
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(store)
+                .environmentObject(dashboard)
+                // В переключателе приложений и при уходе с экрана суммы закрыты шторкой.
+                .overlay {
+                    if scenePhase != .active { PrivacyCover() }
+                }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // В фоне не ходим в сеть; вернулись — обновляем, если данные устарели.
+            // Это автоматическое обновление: после отказа во входе оно MoMa не трогает.
+            switch phase {
+            case .active: dashboard.resume()
+            case .background: dashboard.pause()
+            default: break
+            }
+        }
+    }
+}
+
+/// Шторка поверх данных, пока приложение не на экране (снимок для переключателя приложений).
+struct PrivacyCover: View {
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.background)
+            VStack(spacing: 10) {
+                Image(systemName: "cup.and.saucer.fill").font(.system(size: 44))
+                Text("BB Tracker").font(.headline)
+            }
+            .foregroundStyle(.secondary)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
