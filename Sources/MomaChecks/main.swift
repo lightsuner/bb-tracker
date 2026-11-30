@@ -34,12 +34,24 @@ check(above.isAboveThreshold && near(above.pointProfit, 728) && near(above.share
 
 let custom = ProfitEstimator.estimate(revenueThisMonth: 12_000, threshold: 10_600, sharePercent: 8, coefficient: 0.6)
 check(near(custom.pointProfit, 840) && custom.coefficient == 0.6, "свой коэффициент 0,6 → прибыль € 840")
-check(ProfitFormula.text(0.52) == "0,52", "подпись коэффициента")
 
 var utc = Calendar(identifier: .gregorian)
 utc.timeZone = TimeZone(identifier: "UTC")!
 let midNovember = utc.date(from: DateComponents(year: 2026, month: 11, day: 16))!
 check(near(ProfitEstimator.monthFraction(now: midNovember, calendar: utc), 0.5), "16 ноября 00:00 = половина месяца")
+
+// MARK: Формат чисел по региону
+
+let pl = Formats(locale: Locale(identifier: "en_US@rg=plzzzz"))
+let nbsp = "\u{00A0}"
+check(pl.eur(12_345.4) == "12\(nbsp)345\(nbsp)€", "регион Польша: 12 345 € → \(pl.eur(12_345.4))")
+check(pl.eurCents(2.6) == "2,60\(nbsp)€", "регион Польша: 2,60 € → \(pl.eurCents(2.6))")
+check(pl.decimal2(0.52) == "0,52", "регион Польша: коэффициент 0,52")
+check(pl.integer(1200) == "1\(nbsp)200", "регион Польша: 1 200 чашек")
+check(pl.eur(150, signed: true).hasPrefix("+") && pl.eur(-114, signed: true).contains("114"), "знак у прибыли: \(pl.eur(150, signed: true)) / \(pl.eur(-114, signed: true))")
+check(pl.eur(-0.3) == pl.eur(0), "без «−0»")
+let us = Formats(locale: Locale(identifier: "en_US"))
+check(us.eur(12_345) == "€12,345" && us.decimal2(0.52) == "0.52", "регион США: \(us.eur(12_345)), \(us.decimal2(0.52))")
 
 // MARK: Засечка порога на полосе
 

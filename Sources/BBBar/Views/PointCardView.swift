@@ -16,7 +16,7 @@ struct PointCardView: View {
                 HStack(spacing: 6) {
                     Text("\(Money.eur(s.estimate.revenue)) / \(Money.eur(s.estimate.threshold))")
                     Spacer()
-                    Text("сегодня \(Money.eur(s.today?.revenue ?? 0)) · \(s.today?.cups ?? 0) ☕")
+                    Text("сегодня \(Money.eur(s.today?.revenue ?? 0)) · \(Money.integer(s.today?.cups ?? 0)) ☕")
                     machinesBadge(s.machines)
                 }
                 .font(.caption.monospacedDigit())

@@ -1,4 +1,5 @@
 import Foundation
+import MomaCore
 import SwiftUI
 
 /// Мягкие (пастельные) цвета вместо ярких системных.
@@ -15,42 +16,41 @@ enum Palette {
     static let markerStroke = Color(red: 0.55, green: 0.45, blue: 0.20)
 }
 
+/// Числа и суммы по настройкам системы (регион). При смене региона формат обновляется.
+@MainActor
 enum Money {
-    private static let formatter: NumberFormatter = {
-        let f = NumberFormatter()
-        f.numberStyle = .decimal
-        f.groupingSeparator = "."
-        f.decimalSeparator = ","
-        f.usesGroupingSeparator = true
-        f.maximumFractionDigits = 0
-        f.minimumFractionDigits = 0
-        return f
-    }()
-
-    /// `€ 1.027`, `−€ 114`.
-    static func eur(_ value: Double) -> String {
-        let rounded = value.rounded()
-        let number = formatter.string(from: NSNumber(value: abs(rounded))) ?? "\(Int(abs(rounded)))"
-        return (rounded < 0 ? "−€ " : "€ ") + number
+    private static var formats = Formats()
+    private static let localeObserver = NotificationCenter.default.addObserver(
+        forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main
+    ) { _ in
+        MainActor.assumeIsolated { formats = Formats() }
     }
 
-    /// `€ 2,85` — с копейками, для среднего чека.
-    static func eurCents(_ value: Double) -> String {
-        "€ " + String(format: "%.2f", value).replacingOccurrences(of: ".", with: ",")
+    private static var current: Formats {
+        _ = localeObserver
+        return formats
     }
 
-    /// `+€ 150` / `−€ 114` для прибыли.
-    static func signedEur(_ value: Double) -> String {
-        value.rounded() > 0 ? "+" + eur(value) : eur(value)
-    }
+    /// Целые евро: `12 345 €` (для региона Польша).
+    static func eur(_ value: Double) -> String { current.eur(value) }
+
+    /// Евро с центами, для среднего чека: `2,60 €`.
+    static func eurCents(_ value: Double) -> String { current.eurCents(value) }
+
+    /// Со знаком «+» у положительных, для прибыли: `+150 €`, `−114 €`.
+    static func signedEur(_ value: Double) -> String { current.eur(value, signed: true) }
+
+    static func integer(_ value: Int) -> String { current.integer(value) }
+
+    /// `value` в процентах: 8 → `8%`.
+    static func percent(_ value: Double) -> String { current.percent(value) }
+
+    /// Коэффициент: `0,52`.
+    static func decimal2(_ value: Double) -> String { current.decimal2(value) }
 
     static func color(_ value: Double) -> Color {
         if value.rounded() > 0 { return Palette.positiveText }
         if value.rounded() < 0 { return Palette.negativeText }
         return .secondary
-    }
-
-    static func percent(_ value: Double) -> String {
-        value == value.rounded() ? "\(Int(value))%" : String(format: "%.1f%%", value).replacingOccurrences(of: ".", with: ",")
     }
 }

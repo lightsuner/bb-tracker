@@ -25,7 +25,7 @@ struct SettingsView: View {
                     .frame(width: 70)
                     .multilineTextAlignment(.trailing)
                 Stepper("", value: $store.profitPerEuro, in: 0.01...1, step: 0.01).labelsHidden()
-                Button("По умолчанию (\(ProfitFormula.text(ProfitFormula.defaultProfitPerEuro)))") {
+                Button("По умолчанию (\(Money.decimal2(ProfitFormula.defaultProfitPerEuro)))") {
                     store.profitPerEuro = ProfitFormula.defaultProfitPerEuro
                 }
                 .disabled(store.profitPerEuro == ProfitFormula.defaultProfitPerEuro)

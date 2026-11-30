@@ -15,11 +15,6 @@ public enum ProfitFormula {
     /// Порог по умолчанию для новой точки, € в месяц.
     public static let defaultThreshold = 10_600.0
 
-    /// `0,52` для подписей в интерфейсе.
-    public static func text(_ coefficient: Double) -> String {
-        String(format: "%.2f", coefficient).replacingOccurrences(of: ".", with: ",")
-    }
-
     public static func pointProfit(revenue: Double, threshold: Double, coefficient: Double = defaultProfitPerEuro) -> Double {
         (revenue - threshold) * coefficient
     }

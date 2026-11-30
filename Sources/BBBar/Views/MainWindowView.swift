@@ -78,7 +78,7 @@ struct MainWindowView: View {
     }
 
     private var footnote: some View {
-        Text("Прибыль точки = (выручка по картам за месяц − порог) × \(ProfitFormula.text(store.profitPerEuro)); ваша доля = прибыль × ваш %. Коэффициент — в настройках."
+        Text("Прибыль точки = (выручка по картам за месяц − порог) × \(Money.decimal2(store.profitPerEuro)); ваша доля = прибыль × ваш %. Коэффициент — в настройках."
              + (dashboard.ratesNote.map { " \($0)." } ?? "") + " Чашки — число продаж по картам.")
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -144,7 +144,7 @@ struct PointDetailView: View {
             Text("прибыль точки \(Money.signedEur(e.pointProfit)) × \(Money.percent(point.sharePercent)) = \(Money.signedEur(e.share))")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .help("(\(Money.eur(e.revenue)) − \(Money.eur(e.threshold))) × \(ProfitFormula.text(e.coefficient))")
+                .help("(\(Money.eur(e.revenue)) − \(Money.eur(e.threshold))) × \(Money.decimal2(e.coefficient))")
             if let last = s.periods[.lastMonth] {
                 let lastShare = ProfitFormula.share(
                     of: ProfitFormula.pointProfit(revenue: last.revenue, threshold: e.threshold, coefficient: e.coefficient),
@@ -172,7 +172,7 @@ struct PointDetailView: View {
                     Text(period.title)
                     if let p = s.periods[period] {
                         Text(Money.eur(p.revenue))
-                        Text("\(p.cups)")
+                        Text(Money.integer(p.cups))
                         Text(p.cups > 0 ? Money.eurCents(p.revenue / Double(p.cups)) : "—")
                     } else {
                         Text("—"); Text("—"); Text("—")
@@ -186,15 +186,15 @@ struct PointDetailView: View {
 
     private func machines(_ m: MachineStatus) -> some View {
         func pct(_ value: Int) -> String {
-            m.total > 0 ? " · \(Int((Double(value) / Double(m.total) * 100).rounded()))%" : ""
+            m.total > 0 ? " · " + Money.percent((Double(value) / Double(m.total) * 100).rounded()) : ""
         }
         return HStack(spacing: 10) {
-            Label("\(m.total)", systemImage: "cup.and.saucer").help("Всего автоматов")
-            Label("\(m.connected)\(pct(m.connected))", systemImage: "wifi").foregroundStyle(Palette.positiveText)
+            Label(Money.integer(m.total), systemImage: "cup.and.saucer").help("Всего автоматов")
+            Label("\(Money.integer(m.connected))\(pct(m.connected))", systemImage: "wifi").foregroundStyle(Palette.positiveText)
                 .help("На связи за последний час")
-            Label("\(m.silent1to24)", systemImage: "wifi.exclamationmark")
+            Label(Money.integer(m.silent1to24), systemImage: "wifi.exclamationmark")
                 .foregroundStyle(m.silent1to24 > 0 ? .orange : .secondary).help("Молчат 1–24 ч")
-            Label("\(m.silentOver24)", systemImage: "wifi.slash")
+            Label(Money.integer(m.silentOver24), systemImage: "wifi.slash")
                 .foregroundStyle(m.silentOver24 > 0 ? .red : .secondary).help("Молчат больше 24 ч")
         }
         .font(.caption.monospacedDigit())
