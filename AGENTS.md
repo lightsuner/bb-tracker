@@ -1,0 +1,71 @@
+# AGENTS.md — BBBar
+
+Инструкции для ИИ-агентов (Claude Code, Codex и др.), которые работают с этим репозиторием.
+
+## Что это
+
+BBBar — приложение для macOS в строке меню: выручка кофе-точек из MOMA и доля владельца в прибыли за месяц. Swift 6 + SwiftUI, macOS 13+, Universal (arm64 + x86_64), без сторонних зависимостей.
+
+Как приложение должно работать — [docs/spec.md](docs/spec.md). Откуда формула — [docs/profit-model.md](docs/profit-model.md). Протокол MOMA — [docs/moma/moma-tui-spec.md](docs/moma/moma-tui-spec.md), раздел 6.
+
+## Команды
+
+```bash
+swift build                      # отладочная сборка
+swift run MomaChecks             # самопроверки (формула, разбор виджетов, ЕЦБ, Keychain, полоса порога)
+./scripts/build-app.sh           # build/BBBar.app: Universal, подпись «BBBar Local Signing»
+open build/BBBar.app             # запуск
+```
+
+Перезапуск после сборки:
+
+```bash
+pkill -f 'BBBar.app/Contents/MacOS/BBBar'; open build/BBBar.app
+```
+
+Проверка без реальных логинов:
+
+```bash
+BBBAR_MOCK=1 BBBAR_MOCK_COUNT=4 .build/debug/BBBar                                   # тестовые точки
+BBBAR_MOCK=1 BBBAR_SNAPSHOT=/tmp/menu.png .build/debug/BBBar                         # панель меню в PNG
+BBBAR_MOCK=1 BBBAR_SNAPSHOT_VIEW=main BBBAR_SNAPSHOT=/tmp/main.png .build/debug/BBBar  # окно приложения в PNG
+BBBAR_MOCK=1 BBBAR_OPEN_WINDOW=main build/BBBar.app/Contents/MacOS/BBBar             # открыть окно при запуске
+```
+
+`ImageRenderer` не рисует системные контролы (кнопки, `ProgressView`) — на PNG они жёлтые заглушки, это нормально. XCTest не используется: проверки — исполняемый таргет `MomaChecks`, он работает и только с Command Line Tools.
+
+## Структура
+
+| Путь | Что там |
+|---|---|
+| `Sources/MomaCore` | Логика без UI: `ProfitFormula`, `ThresholdBarLayout`, `MomaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint` |
+| `Sources/BBBar` | Приложение: `BBBarApp`, `Dashboard` (обновление, состояния, тестовые данные), `PointStore` (UserDefaults + Keychain), `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Formatting` (`Money`, `Palette`), `Views/*` |
+| `Sources/MomaChecks` | Самопроверки + JSON виджетов из APK |
+| `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift` |
+| `docs/` | Спецификации |
+
+## Правила
+
+- **Язык.** Интерфейс, комментарии и документация — на русском.
+- **Без зависимостей.** Только системные фреймворки.
+- **Формула** живёт в `MomaCore/ProfitFormula.swift`: `(выручка за месяц − порог) × коэффициент × ваш %`, полный месячный порог, без прогноза и без деления порога по дням. Коэффициент по умолчанию 0,52, пользователь меняет его в настройках. Меняете формулу — обновите `docs/spec.md`, `docs/profit-model.md` и проверки.
+- **Без предустановок.** В коде нет данных конкретных точек (названий, порогов, долей). Единственное значение по умолчанию — порог 10.600 для новой точки.
+- **Секреты.** Пароли — только в Keychain, одной записью, читаются один раз за запуск (`PointStore`). Не логировать, не писать в файлы, не выводить в ошибках. Токены — только в памяти. Не менять `KeychainStore.service`, иначе пароли пользователя потеряются.
+- **Вход в MOMA.** Не добавлять повторных попыток входа: после отказа автообновление точки останавливается, чтобы аккаунт не заблокировали.
+- **Окна** из панели открывать через `WindowPresenter.present`, чтобы панель закрывалась и окно выходило вперёд. Новые окна помечать `.tracksDockVisibility()`.
+- **Цвета** брать из `Palette` (пастельные). Карточки — компактные: пользователь хочет видеть все точки без прокрутки и растягивания окна.
+- **Подпись.** `build-app.sh` подписывает локальным сертификатом «BBBar Local Signing», если он есть в Keychain. Не переходить на ad-hoc без причины: иначе macOS будет спрашивать доступ к паролям после каждой сборки.
+- **Bundle id** Mac-приложения не менять: на нём настройки, объект входа и доступ к Keychain.
+
+## Как проверять изменения
+
+1. `swift build` и `swift run MomaChecks` — без ошибок, все проверки `ok`.
+2. Для UI — отрисовать PNG в тестовом режиме и посмотреть.
+3. `./scripts/build-app.sh`, перезапустить приложение.
+4. Если меняется поведение — обновить `docs/spec.md`.
+
+## Git
+
+- Работать и коммитить в текущей ветке (`main`), новых веток не создавать без просьбы.
+- Коммитить и пушить только по просьбе пользователя.
+- `build/` и `.build/` не коммитить.

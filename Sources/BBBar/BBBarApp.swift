@@ -5,6 +5,7 @@ import SwiftUI
 struct BBBarApp: App {
     @StateObject private var store: PointStore
     @StateObject private var dashboard: Dashboard
+    @StateObject private var launchAtLogin = LaunchAtLogin()
 
     init() {
         // Не восстанавливать окно настроек при следующем запуске.
@@ -21,6 +22,12 @@ struct BBBarApp: App {
         }
     }
 
+    /// Обычный запуск (не тестовый режим и не рендер в картинку).
+    private static var isRegularRun: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["BBBAR_MOCK"] != "1" && env["BBBAR_SNAPSHOT"] == nil
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuContentView()
@@ -28,6 +35,9 @@ struct BBBarApp: App {
                 .environmentObject(dashboard)
         } label: {
             MenuBarLabel(dashboard: dashboard)
+                .task {
+                    if Self.isRegularRun { launchAtLogin.enableOnFirstLaunch() }
+                }
         }
         .menuBarExtraStyle(.window)
 
@@ -42,6 +52,7 @@ struct BBBarApp: App {
             SettingsView()
                 .environmentObject(store)
                 .environmentObject(dashboard)
+                .environmentObject(launchAtLogin)
         }
         .windowResizability(.contentSize)
     }

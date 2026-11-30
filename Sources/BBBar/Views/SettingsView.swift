@@ -6,6 +6,7 @@ struct SettingsView: View {
 
     @EnvironmentObject private var store: PointStore
     @EnvironmentObject private var dashboard: Dashboard
+    @EnvironmentObject private var launchAtLogin: LaunchAtLogin
     @State private var editing: CoffeePoint?
     @State private var isAdding = false
     @State private var pendingDelete: CoffeePoint?
@@ -32,6 +33,20 @@ struct SettingsView: View {
             Text("Сколько прибыли точки даёт €1 выручки сверх порога. Общий для всех точек.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+            Toggle("Запускать BBBar при входе в систему", isOn: Binding(
+                get: { launchAtLogin.isEnabled || launchAtLogin.needsApproval },
+                set: { launchAtLogin.set($0) }
+            ))
+            if launchAtLogin.needsApproval {
+                HStack {
+                    Text("macOS ждёт подтверждения в «Объектах входа».").font(.caption).foregroundStyle(.orange)
+                    Button("Открыть настройки") { launchAtLogin.openLoginItemsSettings() }.controlSize(.small)
+                }
+            }
+            if let error = launchAtLogin.lastError {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
 
             List {
                 ForEach(store.points) { point in
@@ -80,6 +95,7 @@ struct SettingsView: View {
         .padding(20)
         .frame(width: 560)
         .tracksDockVisibility()
+        .onAppear { launchAtLogin.refresh() }
         .sheet(isPresented: $isAdding) {
             PointFormView(existing: nil)
         }
