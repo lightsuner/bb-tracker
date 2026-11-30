@@ -4,8 +4,8 @@ import SwiftUI
 import WidgetKit
 
 /// Виджет «Ваша прибыль» на домашнем экране: пол-ширины (маленький) и вся ширина (средний).
-/// Сам в сеть не ходит и паролей не видит: показывает сводку, которую сохранило приложение
-/// (`SharedSummaryStore`, общая запись Keychain). Приложение перезагружает виджет после каждого обновления.
+/// Примерно раз в 30 минут сам обновляет данные из MoMa (`WidgetUpdater`), а приложение
+/// перезагружает виджет после каждого своего обновления (`SharedSummaryStore`, общая запись Keychain).
 @main
 struct BBBarWidgets: WidgetBundle {
     var body: some Widget {
@@ -29,10 +29,13 @@ struct SummaryProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SummaryEntry>) -> Void) {
-        let now = Date()
-        let entry = SummaryEntry(date: now, summary: SharedSummaryStore.shared()?.load())
-        // Перерисовка раз в 30 минут — чтобы вовремя показать «устарело» и сменить месяц.
-        completion(Timeline(entries: [entry], policy: .after(now.addingTimeInterval(30 * 60))))
+        Task { @MainActor in
+            let summary = await WidgetUpdater.update()
+            let now = Date()
+            // Следующее обновление — через 30 минут (iOS может отложить; заодно сменится месяц и «устарело»).
+            completion(Timeline(entries: [SummaryEntry(date: now, summary: summary)],
+                                policy: .after(now.addingTimeInterval(WidgetRefresh.reloadInterval))))
+        }
     }
 }
 
@@ -45,7 +48,7 @@ struct SummaryWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Ваша прибыль")
-        .description("Прибыль за текущий месяц по всем точкам. Обновляется при открытии BB Tracker и в фоне.")
+        .description("Прибыль за текущий месяц по всем точкам. Обновляется сам примерно раз в 30 минут.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

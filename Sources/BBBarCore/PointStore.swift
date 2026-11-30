@@ -8,7 +8,8 @@ public final class PointStore: ObservableObject {
     /// Где хранить пароли.
     public enum PasswordStorage: Sendable {
         /// Keychain, одна запись. Для тестов — своя запись (`account`).
-        case keychain(service: String = KeychainStore.service, account: String = KeychainStore.credentialsAccount)
+        /// `accessGroup` — группа Keychain (iPhone: общая с виджетом, чтобы виджет сам обновлял данные).
+        case keychain(service: String = KeychainStore.service, account: String = KeychainStore.credentialsAccount, accessGroup: String? = nil)
         /// Только в памяти (тестовый режим и тесты).
         case memory
     }
@@ -24,28 +25,76 @@ public final class PointStore: ObservableObject {
     /// и MoMa не заблокировал аккаунт. Снимается ручным обновлением, новым паролем или логином.
     public private(set) var rejectedSignIn: [UUID: String] = [:]
 
+    /// Где хранить отказы во входе. По умолчанию — в настройках приложения; на iPhone — в общей
+    /// с виджетом записи Keychain, чтобы и приложение, и виджет видели отказ друг друга.
+    public struct RejectionStorage {
+        let load: () -> [UUID: String]
+        let save: ([UUID: String]) -> Void
+
+        public init(load: @escaping () -> [UUID: String], save: @escaping ([UUID: String]) -> Void) {
+            self.load = load
+            self.save = save
+        }
+
+        public static func defaults(_ defaults: UserDefaults) -> RejectionStorage {
+            RejectionStorage(
+                load: { decode(defaults.dictionary(forKey: PointStore.rejectedKey) as? [String: String]) },
+                save: { rejected in
+                    if rejected.isEmpty {
+                        defaults.removeObject(forKey: PointStore.rejectedKey)
+                    } else {
+                        defaults.set(encode(rejected), forKey: PointStore.rejectedKey)
+                    }
+                }
+            )
+        }
+
+        /// Общая запись (`SharedValue`).
+        public static func shared(_ value: SharedValue<[String: String]>) -> RejectionStorage {
+            RejectionStorage(
+                load: { decode(value.load()) },
+                save: { rejected in value.save(rejected.isEmpty ? nil : encode(rejected)) }
+            )
+        }
+
+        static func decode(_ raw: [String: String]?) -> [UUID: String] {
+            Dictionary(uniqueKeysWithValues: (raw ?? [:]).compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+        }
+
+        static func encode(_ rejected: [UUID: String]) -> [String: String] {
+            Dictionary(uniqueKeysWithValues: rejected.map { ($0.key.uuidString, $0.value) })
+        }
+    }
+
     static let pointsKey = "points.v1"
     static let coefficientKey = "profitPerEuro"
-    static let rejectedKey = "rejectedSignIn.v1"
+    nonisolated static let rejectedKey = "rejectedSignIn.v1"
 
     private let defaults: UserDefaults
     private let storage: PasswordStorage
+    private let rejections: RejectionStorage
     /// Пароли в памяти; `nil` — ещё не читали Keychain в этом запуске.
     private var passwords: [UUID: String]?
     /// Если доступ к Keychain отклонили, не спрашиваем снова до ручного «Обновить».
     private var keychainFailure: Error?
 
-    public init(defaults: UserDefaults = .standard, passwordStorage: PasswordStorage = .keychain()) {
+    /// `rejections == nil` — отказы во входе в `defaults`. Если передано другое хранилище, старые отказы
+    /// из `defaults` переносятся в него (iPhone: из настроек приложения в общую с виджетом запись).
+    public init(defaults: UserDefaults = .standard, passwordStorage: PasswordStorage = .keychain(), rejections: RejectionStorage? = nil) {
         self.defaults = defaults
         self.storage = passwordStorage
+        self.rejections = rejections ?? .defaults(defaults)
+        if let rejections, let legacy = defaults.dictionary(forKey: Self.rejectedKey) as? [String: String] {
+            rejections.save(rejections.load().merging(RejectionStorage.decode(legacy)) { current, _ in current })
+            defaults.removeObject(forKey: Self.rejectedKey)
+        }
         let saved = defaults.double(forKey: Self.coefficientKey)
         profitPerEuro = saved > 0 ? saved : ProfitFormula.defaultProfitPerEuro
         load()
     }
 
     private func load() {
-        let rejected = defaults.dictionary(forKey: Self.rejectedKey) as? [String: String] ?? [:]
-        rejectedSignIn = Dictionary(uniqueKeysWithValues: rejected.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+        rejectedSignIn = rejections.load()
         guard let data = defaults.data(forKey: Self.pointsKey),
               let decoded = try? JSONDecoder().decode([CoffeePoint].self, from: data) else { return }
         points = decoded
@@ -59,8 +108,14 @@ public final class PointStore: ObservableObject {
 
     // MARK: - Отказ во входе
 
+    /// Перечитать отказы: их мог записать виджет (на iPhone хранилище общее).
+    public func reloadRejections() {
+        rejectedSignIn = rejections.load()
+    }
+
     /// `message == nil` — снять отказ.
     public func setRejected(_ id: UUID, message: String?) {
+        reloadRejections()
         guard rejectedSignIn[id] != message else { return }
         rejectedSignIn[id] = message
         saveRejected()
@@ -74,11 +129,7 @@ public final class PointStore: ObservableObject {
     }
 
     private func saveRejected() {
-        if rejectedSignIn.isEmpty {
-            defaults.removeObject(forKey: Self.rejectedKey)
-        } else {
-            defaults.set(Dictionary(uniqueKeysWithValues: rejectedSignIn.map { ($0.key.uuidString, $0.value) }), forKey: Self.rejectedKey)
-        }
+        rejections.save(rejectedSignIn)
     }
 
     // MARK: - Пароли
@@ -86,16 +137,21 @@ public final class PointStore: ObservableObject {
     /// Читает все пароли одной записью (один раз за запуск).
     private func loadedPasswords() throws -> [UUID: String] {
         if let passwords { return passwords }
-        guard case .keychain(let service, let account) = storage else {
+        guard case .keychain(let service, let account, let group) = storage else {
             passwords = [:]
             return [:]
         }
         if let keychainFailure { throw keychainFailure }
         do {
-            let all = try KeychainStore.loadAll(service: service, account: account) ?? [:]
+            // iPhone: запись, сохранённую до виджета с обновлением, переносим в общую группу.
+            if let group { KeychainStore.moveToAccessGroup(group, service: service, account: account) }
+            // Если перенос не удался — читаем старую запись, чтобы пароли не «пропали»; новые сохранятся в общую.
+            let all = try KeychainStore.loadAll(service: service, account: account, accessGroup: group)
+                ?? (group != nil ? KeychainStore.loadAll(service: service, account: account) : nil)
+                ?? [:]
             if !all.isEmpty {
-                KeychainStore.refreshLabelIfNeeded(all, service: service, account: account)
-                KeychainStore.upgradeAccessibility(service: service, account: account)
+                KeychainStore.refreshLabelIfNeeded(all, service: service, account: account, accessGroup: group)
+                KeychainStore.upgradeAccessibility(service: service, account: account, accessGroup: group)
             }
             passwords = all
             return all
@@ -112,8 +168,8 @@ public final class PointStore: ObservableObject {
     }
 
     private func storePasswords(_ updated: [UUID: String]) throws {
-        if case .keychain(let service, let account) = storage {
-            try KeychainStore.saveAll(updated, service: service, account: account)
+        if case .keychain(let service, let account, let group) = storage {
+            try KeychainStore.saveAll(updated, service: service, account: account, accessGroup: group)
         }
         passwords = updated
     }
@@ -163,6 +219,19 @@ public final class PointStore: ObservableObject {
         items.insert(contentsOf: moving, at: max(0, min(target, items.count)))
         points = items
         save()
+    }
+
+    /// Копия точек приложения для виджета: точки и коэффициент из `WidgetSettings`
+    /// (виджет не видит настроек приложения), пароли и отказы — из общих записей Keychain.
+    public static func mirror(
+        _ settings: WidgetSettings,
+        defaults: UserDefaults,
+        passwordStorage: PasswordStorage,
+        rejections: RejectionStorage
+    ) -> PointStore {
+        if let data = try? JSONEncoder().encode(settings.points) { defaults.set(data, forKey: pointsKey) }
+        defaults.set(settings.profitPerEuro, forKey: coefficientKey)
+        return PointStore(defaults: defaults, passwordStorage: passwordStorage, rejections: rejections)
     }
 
     /// Хранилище для BBBAR_MOCK=1: условные точки в отдельных настройках, пароли в памяти.

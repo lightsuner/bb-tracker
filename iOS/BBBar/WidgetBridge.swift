@@ -4,18 +4,22 @@ import Foundation
 import WidgetKit
 
 /// Передаёт данные виджету: после каждого изменения (обновление, правка точек, коэффициент)
-/// сохраняет `SharedSummary` в общую с виджетом запись Keychain и просит iOS перерисовать виджет.
-/// Пока первое обновление не прошло, ничего не пишет — чтобы не затереть прошлую сводку пустой.
+/// сохраняет в общие с виджетом записи Keychain `WidgetSettings` (чтобы виджет сам обновлял данные)
+/// и `SharedSummary`, и просит iOS перерисовать виджет.
+/// Пока первое обновление не прошло, сводку не пишет — чтобы не затереть прошлую пустой.
 @MainActor
 final class WidgetBridge {
     private var cancellable: AnyCancellable?
     private var lastSaved: SharedSummary?
+    private var lastSettings: WidgetSettings?
     private weak var dashboard: Dashboard?
     private let store: SharedSummaryStore?
+    private let settings: SharedValue<WidgetSettings>?
 
-    init(dashboard: Dashboard, store: SharedSummaryStore? = SharedSummaryStore.shared()) {
+    init(dashboard: Dashboard, accessGroup: String? = SharedKeychain.group) {
         self.dashboard = dashboard
-        self.store = store
+        self.store = accessGroup.map { SharedSummaryStore.keychain(accessGroup: $0) }
+        self.settings = accessGroup.map { WidgetSettings.keychain(accessGroup: $0) }
         guard store != nil else { return }
         cancellable = dashboard.objectWillChange
             .merge(with: dashboard.store.objectWillChange)
@@ -25,7 +29,13 @@ final class WidgetBridge {
 
     /// Сохранить сводку сейчас (после фонового обновления ждать задержку некогда).
     func saveNow() {
-        guard let store, let dashboard, dashboard.lastRefresh != nil, !dashboard.isRefreshing else { return }
+        guard let dashboard else { return }
+        let current = WidgetSettings(store: dashboard.store, baseURL: dashboard.configuration.baseURL)
+        if current != lastSettings, let settings {
+            lastSettings = current
+            settings.save(current)
+        }
+        guard let store, dashboard.lastRefresh != nil, !dashboard.isRefreshing else { return }
         let summary = SharedSummary(dashboard: dashboard)
         guard summary != lastSaved else { return }
         lastSaved = summary

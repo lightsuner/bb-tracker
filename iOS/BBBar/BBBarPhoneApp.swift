@@ -16,7 +16,7 @@ struct BBBarPhoneApp: App {
         // (тестовый сервер или закрытый порт — проверка ошибок). Ваши точки и Keychain не трогаются.
         let isMock = env["BBBAR_MOCK"] == "1"
         let testServer = Dashboard.Configuration.testServerURL(env) != nil
-        let store = isMock || testServer ? PointStore.demo(withPasswords: testServer) : PointStore()
+        let store = isMock || testServer ? PointStore.demo(withPasswords: testServer) : Self.makeStore()
         _store = StateObject(wrappedValue: store)
         let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
         _dashboard = StateObject(wrappedValue: dashboard)
@@ -27,6 +27,14 @@ struct BBBarPhoneApp: App {
             BackgroundRefresher.dashboard = dashboard
             BackgroundRefresher.widgetBridge = bridge
         }
+    }
+
+    /// Настоящие точки. Пароли и отказы во входе — в общей с виджетом группе Keychain:
+    /// виджет сам обновляет данные и видит отказ приложения (и наоборот).
+    @MainActor private static func makeStore() -> PointStore {
+        guard let group = SharedKeychain.group else { return PointStore() }
+        return PointStore(passwordStorage: .keychain(accessGroup: group),
+                          rejections: .shared(SharedKeychain.rejections(accessGroup: group)))
     }
 
     var body: some Scene {

@@ -94,6 +94,8 @@ public final class Dashboard: ObservableObject {
         /// Запускать таймер и первое обновление сразу (в тестах — нет).
         public var autoRefresh: Bool
         public var logTiming: Bool
+        /// Где помнить рабочий вариант входа в MoMa (в тестах — свои настройки).
+        public var routes: SignInRouteMemory
 
         public init(
             refreshInterval: TimeInterval = 300,
@@ -101,7 +103,8 @@ public final class Dashboard: ObservableObject {
             session: URLSession = Dashboard.makeSession(),
             ratesURL: URL = ExchangeRateService.url,
             autoRefresh: Bool = true,
-            logTiming: Bool = false
+            logTiming: Bool = false,
+            routes: SignInRouteMemory = .shared
         ) {
             self.refreshInterval = refreshInterval
             self.baseURL = baseURL
@@ -109,6 +112,7 @@ public final class Dashboard: ObservableObject {
             self.ratesURL = ratesURL
             self.autoRefresh = autoRefresh
             self.logTiming = logTiming
+            self.routes = routes
         }
 
         /// Из переменных окружения (только для проверок):
@@ -136,12 +140,12 @@ public final class Dashboard: ObservableObject {
     }
 
     /// Своя сессия без кэша ответов на диске и в памяти: данные всегда свежие, память не растёт.
-    public nonisolated static func makeSession() -> URLSession {
+    public nonisolated static func makeSession(requestTimeout: TimeInterval = 20, resourceTimeout: TimeInterval = 60) -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.timeoutIntervalForRequest = 20
-        configuration.timeoutIntervalForResource = 60
+        configuration.timeoutIntervalForRequest = requestTimeout
+        configuration.timeoutIntervalForResource = resourceTimeout
         configuration.httpMaximumConnectionsPerHost = 4
         return URLSession(configuration: configuration)
     }
@@ -277,6 +281,8 @@ public final class Dashboard: ObservableObject {
         }
         isRefreshing = true
         let started = Date()
+        // На iPhone отказ во входе мог записать виджет (хранилище общее).
+        store.reloadRejections()
         if manual {
             store.clearRejections()
             store.retryKeychainAccess()
@@ -383,7 +389,7 @@ public final class Dashboard: ObservableObject {
         let signature = "\(point.username)\u{0}\(password.hashValue)"
         if let cached = clients[point.id], cached.signature == signature { return cached.client }
         auth[point.id] = nil
-        let client = MoMaClient(username: point.username, password: password, baseURL: configuration.baseURL, session: configuration.session)
+        let client = MoMaClient(username: point.username, password: password, baseURL: configuration.baseURL, session: configuration.session, routes: configuration.routes)
         clients[point.id] = (signature, client)
         return client
     }

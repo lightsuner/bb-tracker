@@ -100,7 +100,7 @@ public struct SharedSummary: Codable, Equatable, Sendable {
 ///
 /// На iPhone — отдельная запись Keychain в общей группе приложения и виджета
 /// (`<Team ID>.com.turretlabs.bbbar.shared`): App Group бесплатному Apple ID недоступна, а общая связка ключей — да.
-/// Пароли в эту группу не попадают: у приложения первой (основной) идёт своя группа, виджету видна только общая.
+/// В той же группе — пароли (виджет сам входит в MoMa), отказы во входе и `WidgetSettings`.
 /// В тестах — `UserDefaults`.
 public struct SharedSummaryStore {
     public static let service = "com.turretlabs.bbbar.widget-summary"
@@ -131,8 +131,7 @@ public struct SharedSummaryStore {
 
     /// Общая запись приложения и виджета; `nil`, если не удалось узнать Team ID (нет прав на Keychain).
     public static func shared() -> SharedSummaryStore? {
-        guard let prefix = SharedKeychainItem.appIdentifierPrefix() else { return nil }
-        return keychain(accessGroup: "\(prefix).\(sharedGroupSuffix)")
+        SharedKeychain.group.map { keychain(accessGroup: $0) }
     }
 
     private init(read: @escaping () -> Data?, write: @escaping (Data?) -> Void) {
@@ -161,6 +160,7 @@ struct SharedKeychainItem {
     let service: String
     let account: String
     let accessGroup: String?
+    var label = "BB Tracker: widget summary"
 
     private var query: [String: Any] {
         var q: [String: Any] = [
@@ -190,7 +190,7 @@ struct SharedKeychainItem {
         var q = query
         q[kSecValueData as String] = data
         q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        q[kSecAttrLabel as String] = "BB Tracker: widget summary"
+        q[kSecAttrLabel as String] = label
         let add = SecItemAdd(q as CFDictionary, nil)
         guard add == errSecSuccess else { throw KeychainStore.KeychainError.unexpectedStatus(add) }
     }
