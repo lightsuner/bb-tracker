@@ -20,6 +20,8 @@ struct BBBarApp: App {
         // Только адрес на этом компьютере: чужой сервер так не подставить.
         let fakeServer = Dashboard.Configuration.testServerURL(env) != nil
         // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
+        // Обычный запуск: настройки со старого bundle id (`com.bestbarista.bbbar`) переносятся один раз.
+        if !isMock && !fakeServer { SettingsMigration.migrateStandard() }
         let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
         let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
         _store = StateObject(wrappedValue: store)

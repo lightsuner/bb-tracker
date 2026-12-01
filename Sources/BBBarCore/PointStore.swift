@@ -66,7 +66,7 @@ public final class PointStore: ObservableObject {
         }
     }
 
-    static let pointsKey = "points.v1"
+    nonisolated static let pointsKey = "points.v1"
     static let coefficientKey = "profitPerEuro"
     nonisolated static let rejectedKey = "rejectedSignIn.v1"
 
@@ -238,7 +238,7 @@ public final class PointStore: ObservableObject {
     /// `BBBAR_MOCK_COUNT` — сколько точек (по умолчанию 3).
     /// `withPasswords` — тестовые пароли (для проверки на локальном тестовом сервере).
     public static func demo(withPasswords: Bool = false, count: Int? = nil) -> PointStore {
-        let defaults = UserDefaults(suiteName: "com.bestbarista.bbbar.mock") ?? .standard
+        let defaults = UserDefaults(suiteName: "com.turretlabs.bbbar.mock") ?? .standard
         defaults.removeObject(forKey: pointsKey)
         defaults.removeObject(forKey: coefficientKey)
         defaults.removeObject(forKey: rejectedKey)
