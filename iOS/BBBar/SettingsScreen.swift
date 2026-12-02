@@ -36,27 +36,6 @@ struct SettingsScreen: View {
                     Text("Пароли хранятся в Keychain этого iPhone. Точка: зелёная — вход прошёл, красная — отклонён, серая — не проверено.")
                 }
 
-                Section {
-                    HStack {
-                        Text("Коэффициент")
-                        Spacer()
-                        TextField("", value: $store.profitPerEuro, format: .number.precision(.fractionLength(2)))
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 70)
-                            .accessibilityIdentifier("coefficient")
-                        Stepper("", value: $store.profitPerEuro, in: 0.01...1, step: 0.01).labelsHidden()
-                    }
-                    Button("По умолчанию (\(Money.decimal2(ProfitFormula.defaultProfitPerEuro)))") {
-                        store.profitPerEuro = ProfitFormula.defaultProfitPerEuro
-                    }
-                    .disabled(store.profitPerEuro == ProfitFormula.defaultProfitPerEuro)
-                } header: {
-                    Text("Прибыль")
-                } footer: {
-                    Text("Сколько прибыли точки даёт €1 выручки сверх порога. Общий для всех точек. Формула: (выручка за месяц − порог) × коэффициент × ваш %.")
-                }
-
                 if let errorMessage {
                     ErrorMessageView(errorMessage)
                 }
@@ -95,7 +74,7 @@ struct SettingsScreen: View {
             Spacer()
             VStack(alignment: .trailing) {
                 Text("порог \(Money.eur(point.threshold))")
-                Text("ваши \(Money.percent(point.sharePercent))")
+                Text("ваши \(Money.percent(point.sharePercent)) · коэф. \(Money.decimal2(point.coefficient))")
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -146,8 +125,21 @@ struct PointFormScreen: View {
                         .frame(minWidth: 80)
                         .accessibilityIdentifier("shareField")
                 }
+                LabeledContent("Коэффициент прибыли") {
+                    HStack {
+                        TextField("", value: $draft.coefficient, format: .number.precision(.fractionLength(2)))
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(minWidth: 60)
+                            .accessibilityIdentifier("coefficientField")
+                        Stepper("", value: Binding(
+                            get: { draft.coefficient ?? ProfitFormula.defaultProfitPerEuro },
+                            set: { draft.coefficient = $0 }
+                        ), in: ProfitFormula.coefficientRange, step: 0.01).labelsHidden()
+                    }
+                }
             } footer: {
-                Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная.")
+                Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная. Коэффициент — сколько прибыли даёт €1 выручки сверх порога (по умолчанию \(Money.decimal2(ProfitFormula.defaultProfitPerEuro))).")
             }
             if let error {
                 ErrorMessageView(error)

@@ -17,23 +17,8 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Кофе-точки").font(.title2.bold())
-            Text("Пароли хранятся в Keychain этого Mac. Формула: (выручка за месяц − порог) × коэффициент × ваш %.")
+            Text("Пароли хранятся в Keychain этого Mac. Формула: (выручка за месяц − порог) × коэффициент точки × ваш %.")
                 .font(.callout)
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 8) {
-                Text("Коэффициент прибыли")
-                TextField("", value: $store.profitPerEuro, format: .number.precision(.fractionLength(2)))
-                    .frame(width: 70)
-                    .multilineTextAlignment(.trailing)
-                Stepper("", value: $store.profitPerEuro, in: 0.01...1, step: 0.01).labelsHidden()
-                Button("По умолчанию (\(Money.decimal2(ProfitFormula.defaultProfitPerEuro)))") {
-                    store.profitPerEuro = ProfitFormula.defaultProfitPerEuro
-                }
-                .disabled(store.profitPerEuro == ProfitFormula.defaultProfitPerEuro)
-            }
-            Text("Сколько прибыли точки даёт €1 выручки сверх порога. Общий для всех точек.")
-                .font(.caption)
                 .foregroundStyle(.secondary)
 
             Toggle("Запускать BBBar при входе в систему", isOn: Binding(
@@ -61,7 +46,7 @@ struct SettingsView: View {
                         Spacer()
                         VStack(alignment: .trailing) {
                             Text("порог \(Money.eur(point.threshold))")
-                            Text("ваши \(Money.percent(point.sharePercent))")
+                            Text("ваши \(Money.percent(point.sharePercent)) · коэф. \(Money.decimal2(point.coefficient))")
                         }
                         .font(.callout.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -143,9 +128,16 @@ struct PointFormView: View {
                     .textContentType(.password)
                 TextField("Порог, € в месяц", value: $draft.threshold, format: .number)
                 TextField("Ваш % от прибыли точки", value: $draft.sharePercent, format: .number)
+                HStack {
+                    TextField("Коэффициент прибыли", value: $draft.coefficient, format: .number.precision(.fractionLength(2)))
+                    Stepper("", value: Binding(
+                        get: { draft.coefficient ?? ProfitFormula.defaultProfitPerEuro },
+                        set: { draft.coefficient = $0 }
+                    ), in: ProfitFormula.coefficientRange, step: 0.01).labelsHidden()
+                }
             }
 
-            Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная.")
+            Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная. Коэффициент — сколько прибыли даёт €1 выручки сверх порога (по умолчанию \(Money.decimal2(ProfitFormula.defaultProfitPerEuro))).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 

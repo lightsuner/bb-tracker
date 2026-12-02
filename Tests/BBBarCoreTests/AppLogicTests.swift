@@ -51,13 +51,29 @@ struct PointStoreTests {
         #expect(store.points.map(\.name) == ["B", "C", "A"])
     }
 
-    @Test("Коэффициент: по умолчанию 0,52 и сохраняется")
-    func coefficient() {
+    @Test("Коэффициент у каждой точки: по умолчанию 0,55 и сохраняется")
+    func coefficient() throws {
         let defaults = makeDefaults()
         let store = PointStore(defaults: defaults, passwordStorage: .memory)
-        #expect(store.profitPerEuro == ProfitFormula.defaultProfitPerEuro)
-        store.profitPerEuro = 0.6
-        #expect(PointStore(defaults: defaults, passwordStorage: .memory).profitPerEuro == 0.6)
+        let a = CoffeePoint(name: "A", username: "a", sharePercent: 8)
+        let b = CoffeePoint(name: "B", username: "b", sharePercent: 2, coefficient: 0.58)
+        #expect(a.coefficient == 0.55)
+        try store.upsert(a, password: nil)
+        try store.upsert(b, password: nil)
+        let reloaded = PointStore(defaults: defaults, passwordStorage: .memory)
+        #expect(reloaded.points.map(\.coefficient) == [0.55, 0.58])
+    }
+
+    @Test("Точки старых версий без коэффициента получают 0,55, общий коэффициент не используется")
+    func legacyPointsWithoutCoefficient() throws {
+        let defaults = makeDefaults()
+        let id = UUID()
+        let legacy = #"[{"id":"\#(id.uuidString)","name":"Old","username":"u","threshold":10600,"sharePercent":8}]"#
+        defaults.set(Data(legacy.utf8), forKey: "points.v1")
+        defaults.set(0.52, forKey: "profitPerEuro")
+        let store = PointStore(defaults: defaults, passwordStorage: .memory)
+        #expect(store.points.first?.coefficient == 0.55)
+        #expect(store.points.first?.id == id)
     }
 
     @Test("Пароли в Keychain: одна запись, читается один раз", .enabled(if: keychainAvailable, "Keychain недоступен: нет приложения-хозяина"))
@@ -116,9 +132,9 @@ struct DashboardTests {
         await dashboard.refresh()
 
         #expect(dashboard.lastSnapshots.count == 2)
-        #expect(dashboard.lastSnapshots[a.id]?.estimate.share == 58.24)   // (12 000 − 10 600) × 0,52 × 8%
-        #expect(dashboard.lastSnapshots[b.id]?.estimate.share == 14.56)
-        #expect(dashboard.totalShare == 72.8)
+        #expect(dashboard.lastSnapshots[a.id]?.estimate.share == 61.6)   // (12 000 − 10 600) × 0,55 × 8%
+        #expect(dashboard.lastSnapshots[b.id]?.estimate.share == 15.4)
+        #expect(dashboard.totalShare == 77.0)
         #expect(dashboard.authStatus(for: a) == .ok)
         #expect(dashboard.ratesNote == nil)                              // всё в евро — курсы не нужны
         #expect(server.requests(to: "/ecb.xml").isEmpty)
@@ -386,15 +402,20 @@ struct DashboardTests {
         #expect(dashboard.authStatus(for: point) == .ok)
     }
 
-    @Test("Смена коэффициента пересчитывает без запросов")
+    @Test("Смена коэффициента точки пересчитывает сразу, без запросов")
     func coefficientChange() async throws {
         let server = StubServer(handler: momaHandler(revenueThisMonth: 12_000))
         let point = CoffeePoint(name: "A", username: "a", threshold: 10_600, sharePercent: 8)
-        let dashboard = try make(server, points: [(point, "p")])
+        let other = CoffeePoint(name: "B", username: "b", threshold: 10_600, sharePercent: 8)
+        let dashboard = try make(server, points: [(point, "p"), (other, "p")])
         await dashboard.refresh()
+        #expect(dashboard.lastSnapshots[point.id]?.estimate.share == 61.6)   // 1 400 × 0,55 × 8%
         let before = server.requests.count
-        dashboard.store.profitPerEuro = 0.6
+        var changed = point
+        changed.coefficient = 0.6
+        try dashboard.store.upsert(changed, password: nil)
         #expect(dashboard.lastSnapshots[point.id]?.estimate.share == 67.2)   // 1 400 × 0,6 × 8%
+        #expect(dashboard.lastSnapshots[other.id]?.estimate.share == 61.6)   // у другой точки свой
         #expect(server.requests.count == before)
     }
 

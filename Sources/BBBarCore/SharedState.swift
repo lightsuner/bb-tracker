@@ -50,23 +50,21 @@ public struct SharedValue<Value: Codable> {
     }
 }
 
-/// Что виджету нужно, чтобы самому обновить данные: точки и коэффициент (без паролей — они в своей
+/// Что виджету нужно, чтобы самому обновить данные: точки с коэффициентами (без паролей — они в своей
 /// записи) и рабочий вариант входа в MoMa, чтобы виджет не перебирал варианты.
 /// Приложение сохраняет их при каждом изменении (`WidgetBridge`).
 public struct WidgetSettings: Codable, Equatable, Sendable {
     public var points: [CoffeePoint]
-    public var profitPerEuro: Double
     public var signInRoute: Int?
 
-    public init(points: [CoffeePoint], profitPerEuro: Double, signInRoute: Int?) {
+    public init(points: [CoffeePoint], signInRoute: Int?) {
         self.points = points
-        self.profitPerEuro = profitPerEuro
         self.signInRoute = signInRoute
     }
 
     @MainActor
     public init(store: PointStore, baseURL: URL = MoMaClient.defaultBaseURL, routes: SignInRouteMemory = .shared) {
-        self.init(points: store.points, profitPerEuro: store.profitPerEuro, signInRoute: routes.index(for: baseURL))
+        self.init(points: store.points, signInRoute: routes.index(for: baseURL))
     }
 
     public static func keychain(accessGroup: String) -> SharedValue<WidgetSettings> {

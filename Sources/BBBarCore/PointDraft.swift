@@ -13,6 +13,8 @@ public struct PointDraft: Equatable, Sendable {
     public var password = ""
     public var threshold = ProfitFormula.defaultThreshold
     public var sharePercent: Double?
+    /// Коэффициент прибыли точки (по умолчанию 0,55).
+    public var coefficient: Double? = ProfitFormula.defaultProfitPerEuro
 
     public init(existing: CoffeePoint? = nil) {
         self.existing = existing
@@ -21,17 +23,20 @@ public struct PointDraft: Equatable, Sendable {
         username = existing.username
         threshold = existing.threshold
         sharePercent = existing.sharePercent
+        coefficient = existing.coefficient
     }
 
     public var isNew: Bool { existing == nil }
     public var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
     public var trimmedUsername: String { username.trimmingCharacters(in: .whitespaces) }
 
-    /// Все поля заполнены: название, логин, пароль (для новой точки), порог ≥ 0, доля 0–100%.
+    /// Все поля заполнены: название, логин, пароль (для новой точки), порог ≥ 0, доля 0–100%,
+    /// коэффициент 0,01–1.
     public var isValid: Bool {
         !trimmedName.isEmpty && !trimmedUsername.isEmpty && (!isNew || !password.isEmpty)
             && threshold >= 0 && threshold.isFinite
             && sharePercent.map { (0...100).contains($0) } == true
+            && coefficient.map { ProfitFormula.coefficientRange.contains($0) } == true
     }
 
     /// Вход проверяем для новой точки и при смене логина или пароля.
@@ -46,7 +51,8 @@ public struct PointDraft: Equatable, Sendable {
             name: trimmedName,
             username: trimmedUsername,
             threshold: threshold,
-            sharePercent: sharePercent ?? 0
+            sharePercent: sharePercent ?? 0,
+            coefficient: coefficient ?? ProfitFormula.defaultProfitPerEuro
         )
     }
 

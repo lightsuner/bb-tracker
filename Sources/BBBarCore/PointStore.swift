@@ -15,10 +15,6 @@ public final class PointStore: ObservableObject {
     }
 
     @Published public private(set) var points: [CoffeePoint] = []
-    /// Коэффициент прибыли с €1 выручки сверх порога (общий для всех точек).
-    @Published public var profitPerEuro: Double {
-        didSet { defaults.set(profitPerEuro, forKey: Self.coefficientKey) }
-    }
 
     /// Точки, где MoMa отклонил вход: id → текст ошибки. Хранится между запусками,
     /// чтобы автообновление (и запуск приложения) не входило снова с тем же неверным паролем
@@ -67,6 +63,7 @@ public final class PointStore: ObservableObject {
     }
 
     nonisolated static let pointsKey = "points.v1"
+    /// Общий коэффициент старых версий; больше не используется (коэффициент у каждой точки).
     static let coefficientKey = "profitPerEuro"
     nonisolated static let rejectedKey = "rejectedSignIn.v1"
 
@@ -88,8 +85,6 @@ public final class PointStore: ObservableObject {
             rejections.save(rejections.load().merging(RejectionStorage.decode(legacy)) { current, _ in current })
             defaults.removeObject(forKey: Self.rejectedKey)
         }
-        let saved = defaults.double(forKey: Self.coefficientKey)
-        profitPerEuro = saved > 0 ? saved : ProfitFormula.defaultProfitPerEuro
         load()
     }
 
@@ -221,7 +216,7 @@ public final class PointStore: ObservableObject {
         save()
     }
 
-    /// Копия точек приложения для виджета: точки и коэффициент из `WidgetSettings`
+    /// Копия точек приложения для виджета: точки (с коэффициентами) из `WidgetSettings`
     /// (виджет не видит настроек приложения), пароли и отказы — из общих записей Keychain.
     public static func mirror(
         _ settings: WidgetSettings,
@@ -230,7 +225,6 @@ public final class PointStore: ObservableObject {
         rejections: RejectionStorage
     ) -> PointStore {
         if let data = try? JSONEncoder().encode(settings.points) { defaults.set(data, forKey: pointsKey) }
-        defaults.set(settings.profitPerEuro, forKey: coefficientKey)
         return PointStore(defaults: defaults, passwordStorage: passwordStorage, rejections: rejections)
     }
 

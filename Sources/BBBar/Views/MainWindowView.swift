@@ -80,8 +80,9 @@ struct MainWindowView: View {
     }
 
     private var footnote: some View {
-        Text("Прибыль точки = (выручка по картам за месяц − порог) × \(Money.decimal2(store.profitPerEuro)); ваша прибыль = прибыль точки × ваш %. Коэффициент — в настройках."
-             + (dashboard.ratesNote.map { " \($0)." } ?? "") + " Чашки — число продаж по картам.")
+        let rates = dashboard.ratesNote.map { " \($0)." } ?? ""
+        return Text("Прибыль точки = (выручка по картам за месяц − порог) × коэффициент точки; ваша прибыль = прибыль точки × ваш %. Коэффициент и порог — в настройках точки."
+             + rates + " Чашки — число продаж по картам.")
             .font(.caption2)
             .foregroundStyle(.secondary)
     }

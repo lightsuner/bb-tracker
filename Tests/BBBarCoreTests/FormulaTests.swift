@@ -4,29 +4,41 @@ import Testing
 
 @Suite("Формула прибыли")
 struct ProfitFormulaTests {
-    @Test("Примеры из обсуждения при пороге 10 600 и доле 8%", arguments: [
-        (14_000.0, 141.44), (8_000.0, -108.16), (0.0, -440.96), (10_600.0, 0.0),
+    @Test("Примеры при пороге 10 600, доле 8% и коэффициенте по умолчанию 0,55", arguments: [
+        (14_000.0, 149.6), (8_000.0, -114.4), (0.0, -466.4), (10_600.0, 0.0),
     ])
     func shareExamples(revenue: Double, expectedShare: Double) {
         let profit = ProfitFormula.pointProfit(revenue: revenue, threshold: 10_600)
         #expect(near(ProfitFormula.share(of: profit, percent: 8), expectedShare))
     }
 
-    @Test("Октябрь 2026, Riverside-1: формула € 971 (факт € 945)")
-    func october2026() {
-        let e = ProfitEstimator.estimate(revenueThisMonth: 33_941.29, threshold: 10_600, sharePercent: 8)
-        #expect(e.share == 971.0)
+    @Test("Ноябрь 2026: с 0,55 итог 1 916 € (факт 1 945 €), с прежним 0,52 было 1 811 €")
+    func november2026() {
+        let points: [(revenue: Double, threshold: Double, share: Double)] = [
+            (32_339, 10_600, 8), (28_353, 9_500, 8), (22_160, 10_350, 2),
+        ]
+        let with055 = points.reduce(0) { $0 + ProfitEstimator.estimate(revenueThisMonth: $1.revenue, threshold: $1.threshold, sharePercent: $1.share).share }
+        let with052 = points.reduce(0) { $0 + ProfitEstimator.estimate(revenueThisMonth: $1.revenue, threshold: $1.threshold, sharePercent: $1.share, coefficient: 0.52).share }
+        #expect(near(with055, 1_915.95, 0.5))
+        #expect(near(with052, 1_811.45, 0.5))
+    }
+
+    @Test("Коэффициент по умолчанию 0,55, допустимо 0,01–1")
+    func defaults() {
+        #expect(ProfitFormula.defaultProfitPerEuro == 0.55)
+        #expect(ProfitFormula.coefficientRange.contains(0.55))
+        #expect(!ProfitFormula.coefficientRange.contains(0))
     }
 
     @Test("Полный месячный порог: ниже — минус, выше — плюс")
     func fullThreshold() {
         let below = ProfitEstimator.estimate(revenueThisMonth: 6_000, threshold: 10_600, sharePercent: 8)
         #expect(!below.isAboveThreshold)
-        #expect(below.share == -191.36)
+        #expect(below.share == -202.4)
         let above = ProfitEstimator.estimate(revenueThisMonth: 12_000, threshold: 10_600, sharePercent: 8)
         #expect(above.isAboveThreshold)
-        #expect(above.pointProfit == 728)
-        #expect(above.share == 58.24)
+        #expect(above.pointProfit == 770)
+        #expect(above.share == 61.6)
     }
 
     @Test("Свой коэффициент")
@@ -39,8 +51,8 @@ struct ProfitFormulaTests {
     @Test("Прибыль и доля точки округляются до центов")
     func cents() {
         let e = ProfitEstimator.estimate(revenueThisMonth: 12_634.37, threshold: 10_600, sharePercent: 10)
-        #expect(e.pointProfit == 1_057.87)
-        #expect(e.share == 105.79)
+        #expect(e.pointProfit == 1_118.9)
+        #expect(e.share == 111.89)
         #expect(ProfitFormula.cents(2.345) == 2.35 || ProfitFormula.cents(2.345) == 2.34)
         #expect(ProfitFormula.cents(-147.051) == -147.05)
     }

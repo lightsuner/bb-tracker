@@ -34,7 +34,7 @@ public struct PointSnapshot: Equatable, Sendable {
         point: CoffeePoint,
         data: DashboardData,
         rates: ExchangeRates?,
-        coefficient: Double
+        coefficient: Double? = nil
     ) throws -> PointSnapshot {
         var periods: [SalesPeriod: PeriodSales] = [:]
         for period in SalesPeriod.allCases {
@@ -60,7 +60,7 @@ public struct PointSnapshot: Equatable, Sendable {
                 revenueThisMonth: thisMonth,
                 threshold: point.threshold,
                 sharePercent: point.sharePercent,
-                coefficient: coefficient
+                coefficient: coefficient ?? point.coefficient
             )
         )
     }
@@ -167,18 +167,17 @@ public final class Dashboard: ObservableObject {
     /// Пауза, пока Mac спит или экран выключен: не ходим в сеть впустую.
     public private(set) var isPaused = false
     private var storeObserver: AnyCancellable?
-    private var coefficientObserver: AnyCancellable?
+    private var recalculateObserver: AnyCancellable?
 
     public init(store: PointStore, isMock: Bool = false, configuration: Configuration = .fromEnvironment()) {
         self.store = store
         self.isMock = isMock
         self.configuration = configuration
         self.rates = ExchangeRateService(url: configuration.ratesURL, session: configuration.session)
-        // Поменяли коэффициент — пересчитываем без запросов к MoMa.
-        coefficientObserver = store.$profitPerEuro
+        // Поменяли коэффициент, порог или % точки — сразу пересчитываем без запросов к MoMa.
+        recalculateObserver = store.$points
             .dropFirst()
-            .removeDuplicates()
-            .sink { [weak self] value in self?.recalculate(coefficient: value) }
+            .sink { [weak self] points in self?.recalculate(points) }
         guard configuration.autoRefresh else { return }
         // Изменили точки в настройках — обновляем. Не вручную: правка порога или порядка
         // не должна снимать отказ во входе (новый пароль или логин снимает его в `PointStore.upsert`).
@@ -232,18 +231,22 @@ public final class Dashboard: ObservableObject {
     /// Шкала цвета итога: суммы минимумов и максимумов всех точек.
     public var totalScale: MoneyScale { MoneyScale.total(store.points) }
 
-    private func recalculate(coefficient: Double) {
-        for point in store.points {
-            guard var snapshot = lastSnapshots[point.id] else { continue }
+    private func recalculate(_ points: [CoffeePoint]) {
+        var newSnapshots = lastSnapshots
+        var newStates = states
+        for point in points {
+            guard var snapshot = newSnapshots[point.id] else { continue }
             snapshot.estimate = ProfitEstimator.estimate(
                 revenueThisMonth: snapshot.estimate.revenue,
                 threshold: point.threshold,
                 sharePercent: point.sharePercent,
-                coefficient: coefficient
+                coefficient: point.coefficient
             )
-            lastSnapshots[point.id] = snapshot
-            if case .ok = states[point.id] { states[point.id] = .ok(snapshot) }
+            newSnapshots[point.id] = snapshot
+            if case .ok = newStates[point.id] { newStates[point.id] = .ok(snapshot) }
         }
+        if newSnapshots != lastSnapshots { lastSnapshots = newSnapshots }
+        if newStates != states { states = newStates }
     }
 
     public func authStatus(for point: CoffeePoint) -> AuthStatus {
@@ -352,7 +355,8 @@ public final class Dashboard: ObservableObject {
         ratesNote = fx.map { "Курс ЕЦБ на \($0.date)" }
 
         // 3. Снимки и публикация одним изменением: интерфейс перерисовывается один раз за обновление.
-        let coefficient = store.profitPerEuro
+        // Настройки точки берём текущие: за время запроса их могли поменять.
+        let currentPoints = Dictionary(uniqueKeysWithValues: store.points.map { ($0.id, $0) })
         var newStates = states
         var newSnapshots = lastSnapshots
         var newAuth = auth
@@ -361,7 +365,8 @@ public final class Dashboard: ObservableObject {
             switch result.data {
             case .success(let data):
                 do {
-                    let snapshot = try PointSnapshot.make(point: result.point, data: data, rates: fx, coefficient: coefficient)
+                    let point = currentPoints[id] ?? result.point
+                    let snapshot = try PointSnapshot.make(point: point, data: data, rates: fx)
                     newStates[id] = .ok(snapshot)
                     newSnapshots[id] = snapshot
                 } catch {
