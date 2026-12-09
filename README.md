@@ -79,16 +79,21 @@ The point is saved after the login is accepted. Add as many points as you have.
 
 ## iPhone
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-en-dark.png">
-  <img src="docs/images/iphone-en-light.png" width="300" align="right" alt="BB Tracker on iPhone">
-</picture>
-
-The same numbers on your phone: total profit, a card per point and the details of each point, in light and dark mode. A Home Screen widget shows your profit for the month and refreshes on its own about every 30 minutes.
+The same numbers on your phone: total profit, a card per point and the details of each point, in light and dark mode. Home Screen widgets in two sizes show your profit for the month and refresh on their own about every 30 minutes.
 
 The iPhone app is not in the App Store yet: you install it from source with Xcode and a free Apple ID. See [docs/development.md](docs/development.md#iphone).
 
-<br clear="right">
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-en-dark.png">
+  <img src="docs/images/iphone-en-light.png" width="320" alt="BB Tracker on iPhone">
+</picture>
+&nbsp;&nbsp;
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-widgets-en-dark.png">
+  <img src="docs/images/iphone-widgets-en-light.png" width="320" alt="BB Tracker widgets on the Home Screen">
+</picture>
+</p>
 
 ## FAQ
 

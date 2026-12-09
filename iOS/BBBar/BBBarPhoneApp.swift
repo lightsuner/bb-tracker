@@ -43,9 +43,19 @@ struct BBBarPhoneApp: App {
                           rejections: .shared(SharedKeychain.rejections(accessGroup: group)))
     }
 
+    /// Экран приложения; в тестовом режиме `BBBAR_SNAPSHOT_VIEW=widgets` — виджеты для снимка экрана.
+    @ViewBuilder private var rootView: some View {
+        let env = ProcessInfo.processInfo.environment
+        if env["BBBAR_MOCK"] == "1" && env["BBBAR_SNAPSHOT_VIEW"] == "widgets" {
+            WidgetGalleryView()
+        } else {
+            RootView()
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            rootView
                 .environmentObject(store)
                 .environmentObject(dashboard)
                 .appLanguage(language)

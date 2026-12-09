@@ -35,6 +35,7 @@ BBBAR_MOCK=1 BBBAR_SNAPSHOT_VIEW=main BBBAR_SNAPSHOT=/tmp/main.png .build/debug/
 BBBAR_MOCK=1 BBBAR_OPEN_WINDOW=main "build/BB Tracker.app/Contents/MacOS/BBBar"      # открыть окно при запуске
 BBBAR_MOCK=1 BBBAR_LANGUAGE=en BBBAR_SNAPSHOT=/tmp/menu-en.png .build/debug/BBBar     # язык en|ru (только тестовые режимы)
 BBBAR_MOCK=1 BBBAR_MOCK_DAY=31 BBBAR_SNAPSHOT=/tmp/menu.png .build/debug/BBBar       # тестовые данные на заданный день месяца
+# iPhone: BBBAR_MOCK=1 BBBAR_SNAPSHOT_VIEW=widgets — виджеты на фоне домашнего экрана (WidgetGalleryView, для снимков)
 ```
 
 Нагрузочная проверка (утечки, память, скорость) на локальном тестовом сервере MoMa, без Keychain и настоящих логинов:

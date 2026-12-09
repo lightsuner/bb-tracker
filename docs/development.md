@@ -33,8 +33,9 @@ BBBAR_MOCK=1 ".build/debug/BBBar"
 - `BBBAR_LANGUAGE=en|ru`: interface language;
 - `BBBAR_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBBAR_SNAPSHOT_VIEW=main` renders the app window);
 - `BBBAR_OPEN_WINDOW=main`: open the window at launch.
+- iPhone only: `BBBAR_SNAPSHOT_VIEW=widgets` shows both widget sizes on a Home Screen-like background (for screenshots).
 
-`./scripts/screenshots.sh` regenerates the README images in `docs/images`: the app window in light and dark mode, the menu bar panel and the iPhone screen, in English and Russian. The window is captured with `screencapture`, so your terminal needs the Screen Recording permission. The iPhone screen is captured in the simulator (`SIMULATOR`, default iPhone 17 Pro; `SKIP_IPHONE=1` skips it).
+`./scripts/screenshots.sh` regenerates the README images in `docs/images`: the app window in light and dark mode, the menu bar panel, the iPhone screen and the iPhone widgets, in English and Russian. The window is captured with `screencapture`, so your terminal needs the Screen Recording permission. The iPhone screen is captured in the simulator (`SIMULATOR`, default iPhone 17 Pro; `SKIP_IPHONE=1` skips it).
 
 ## Tests
 

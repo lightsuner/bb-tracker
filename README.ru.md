@@ -79,16 +79,21 @@ BB Tracker пока не нотаризован Apple, поэтому macOS бл
 
 ## iPhone
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-ru-dark.png">
-  <img src="docs/images/iphone-ru-light.png" width="300" align="right" alt="BB Tracker на iPhone">
-</picture>
-
-Те же цифры на телефоне: итог прибыли, карточка на каждую точку и подробности по точке, в светлой и тёмной теме. Виджет на домашнем экране показывает вашу прибыль за месяц и сам обновляется примерно раз в 30 минут.
+Те же цифры на телефоне: итог прибыли, карточка на каждую точку и подробности по точке, в светлой и тёмной теме. Виджеты на домашнем экране двух размеров показывают вашу прибыль за месяц и сами обновляются примерно раз в 30 минут.
 
 В App Store приложения пока нет: оно устанавливается из исходников через Xcode с бесплатным Apple ID. Подробности — в [docs/development.md](docs/development.md#iphone).
 
-<br clear="right">
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-ru-dark.png">
+  <img src="docs/images/iphone-ru-light.png" width="320" alt="BB Tracker на iPhone">
+</picture>
+&nbsp;&nbsp;
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/iphone-widgets-ru-dark.png">
+  <img src="docs/images/iphone-widgets-ru-light.png" width="320" alt="Виджеты BB Tracker на домашнем экране">
+</picture>
+</p>
 
 ## Вопросы
 
