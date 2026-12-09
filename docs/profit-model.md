@@ -1,99 +1,101 @@
-# Модель прибыли
+# Profit model
 
-Откуда взялись формула, коэффициент и пороги в BBBar. Источник — Google-таблица долей (листы Riverside-1, Riverside-2, Hilltop-1), данные совпадают с отчётами сети. Посчитано 30.11.2026 по 12 месяцам: ноябрь 2025 – октябрь 2026.
+**English** · [Русский](profit-model.ru.md)
 
-## Колонки таблицы
+Where the formula, the coefficient and the thresholds in BB Tracker come from. Point names are made up. The source is the shares spreadsheet (sheets Riverside-1, Riverside-2, Hilltop-1); its data matches the network's reports. Calculated on 30.11.2026 over 12 months: November 2025 – October 2026.
 
-| Колонка | Что это |
+## Spreadsheet columns
+
+| Column | What it is |
 |---|---|
-| I — Revenue | Выручка с НДС |
-| K — Revenue − VAT | Выручка без НДС |
-| L — Expenses | Расходы точки |
-| M — Pool expenses | Общие расходы: база (€ 3.475–3.675 в месяц) + разовые + убыток прошлого месяца |
-| N — Profit | Прибыль = K − L − M |
-| F — Invested % | Ваша доля |
-| C — Amount | Ваша выплата = N × F |
+| I — Revenue | Revenue including VAT |
+| K — Revenue − VAT | Revenue without VAT |
+| L — Expenses | The point's expenses |
+| M — Pool expenses | Shared expenses: base (€3,475–3,675 a month) + one-off costs + last month's loss |
+| N — Profit | Profit = K − L − M |
+| F — Invested % | Your share |
+| C — Amount | Your payout = N × F |
 
-Убыток месяца переносится в Pool expenses следующего месяца той же точки. Пример: Hilltop-1, август 2026 — убыток € 4.820; сентябрь — Pool = 3.675 + 4.820.
+A month's loss is carried over to the next month's Pool expenses of the same point. Example: Hilltop-1, August 2026 — loss €4,820; September — Pool = 3,675 + 4,820.
 
-## Линейная модель
+## Linear model
 
-Прибыль точки почти идеально описывается прямой от выручки с НДС (R² ≈ 0,99, без учёта разовых расходов):
+A point's profit is almost perfectly a straight line of revenue including VAT (R² ≈ 0.99, without one-off costs):
 
 ```
-прибыль = k × выручка_с_НДС − постоянные
-порог   = постоянные ÷ k
+profit    = k × revenue_with_VAT − fixed_costs
+threshold = fixed_costs ÷ k
 ```
 
-| Точка | k | Постоянные, € в месяц | Порог, € в месяц | Ваш % |
+| Point | k | Fixed costs, € a month | Threshold, € a month | Your % |
 |---|---|---|---|---|
-| Riverside-1 | 0,5525 | 5.856 | 10.600 | 8 |
-| Riverside-2 | 0,5479 | 5.205 | 9.500 | 8 |
-| Hilltop-1 | 0,5828 | 6.032 | 10.350 | 2 |
+| Riverside-1 | 0.5525 | 5,856 | 10,600 | 8 |
+| Riverside-2 | 0.5479 | 5,205 | 9,500 | 8 |
+| Hilltop-1 | 0.5828 | 6,032 | 10,350 | 2 |
 
-- `k` = доля выручки без НДС (1/1,23 для Словакии, 1/1,21 для Чехии) минус переменные расходы (≈ 24–27% выручки).
-- Постоянные = фиксированная часть Expenses (≈ € 1.700–2.400) + база Pool expenses.
+- `k` = the share of revenue without VAT (1/1.23 in Slovakia, 1/1.21 in Czechia) minus variable costs (≈ 24–27% of revenue).
+- Fixed costs = the fixed part of Expenses (≈ €1,700–2,400) + the Pool expenses base.
 
-## Упрощение для приложения
+## Simplification for the app
 
-Пользователь выбрал одну простую формулу:
+The user chose one simple formula:
 
 ```
-прибыль точки = (выручка за месяц − порог) × коэффициент
+point profit = (revenue for the month − threshold) × coefficient
 ```
 
-с порогом (по умолчанию 10.600) и коэффициентом (по умолчанию 0,56) у каждой точки.
+with a threshold (default 10,600) and a coefficient (default 0.56) for each point.
 
-### Коэффициент: 0,55 → 0,52 → свой у каждой точки (по умолчанию 0,56)
+### Coefficient: 0.55 → 0.52 → per point (default 0.56)
 
-История: сначала 0,55, затем общий 0,52 (лучше в среднем по году), с декабря 2026 — свой у каждой точки, по умолчанию 0,56.
+History: first 0.55, then a shared 0.52 (better on average over the year), since December 2026 each point has its own, default 0.56.
 
-- **0,55** — среднее `k` из модели выше. Не учитывает разовые расходы в Pool expenses и перенос убытков, поэтому завышает прибыль примерно на 7%.
-- **0,52** — подобран методом наименьших квадратов по **фактической** прибыли (колонка N) трёх точек за 12 месяцев при пороге 10.600: `k = Σ N·(I − 10.600) ÷ Σ (I − 10.600)²`. По точкам: 0,505 / 0,544 / 0,519.
+- **0.55** — the average `k` from the model above. It ignores one-off costs in Pool expenses and carried-over losses, so it overstates profit by about 7%.
+- **0.52** — fitted by least squares to the **actual** profit (column N) of three points over 12 months with a 10,600 threshold: `k = Σ N·(I − 10,600) ÷ Σ (I − 10,600)²`. Per point: 0.505 / 0.544 / 0.519.
 
-Проверка на октябре 2026 (ваши доли):
+Check against October 2026 (your shares):
 
-| Точка | Выручка с НДС | По формуле, 0,55 | По формуле, 0,52 | Факт |
+| Point | Revenue with VAT | Formula, 0.55 | Formula, 0.52 | Actual |
 |---|---|---|---|---|
-| Riverside-1 | € 33.941 | € 1.027 | € 971 | € 945 |
-| Riverside-2 | € 29.932 | € 851 | € 804 | € 803 |
-| Hilltop-1 | € 24.451 | € 152 | € 144 | € 143 |
-| **Итого** | | **€ 2.030** | **€ 1.919** | **€ 1.890** |
+| Riverside-1 | €33,941 | €1,027 | €971 | €945 |
+| Riverside-2 | €29,932 | €851 | €804 | €803 |
+| Hilltop-1 | €24,451 | €152 | €144 | €143 |
+| **Total** | | **€2,030** | **€1,919** | **€1,890** |
 
-### Сверка с ноябрём 2026 (почему вернулись к 0,55)
+### Check against November 2026 (why we went back to 0.55)
 
-В ноябре не было ни разовых расходов, ни переноса убытков. Выручка в BBBar совпала с таблицей (Riverside — до 2–4 €, Hilltop-1 — на 510 € меньше, вероятно, из-за курса крон), а общий 0,52 занизил итог:
+November had no one-off costs and no carried-over losses. Revenue in the app matched the spreadsheet (Riverside — within €2–4, Hilltop-1 — €510 lower, probably because of the koruna rate), and the shared 0.52 understated the total:
 
-| Точка | BBBar (0,52) | С 0,55 | Свой k из модели (0,55 / 0,55 / 0,58) | Факт |
+| Point | App (0.52) | With 0.55 | Own k from the model (0.55 / 0.55 / 0.58) | Actual |
 |---|---|---|---|---|
-| Riverside-1 | 904 € | 957 € | 961 € | 933 € |
-| Riverside-2 | 784 € | 830 € | 826 € | 866 € |
-| Hilltop-1 | 123 € | 130 € | 144 € | 146 € |
-| **Итого** | **1 811 €** (−6,9%) | **1 916 €** (−1,5%) | **1 931 €** (−0,7%) | **1 945 €** |
+| Riverside-1 | €904 | €957 | €961 | €933 |
+| Riverside-2 | €784 | €830 | €826 | €866 |
+| Hilltop-1 | €123 | €130 | €144 | €146 |
+| **Total** | **€1,811** (−6.9%) | **€1,916** (−1.5%) | **€1,931** (−0.7%) | **€1,945** |
 
-Поэтому коэффициент стал свойством точки (по умолчанию 0,56 — см. расчёт по расходам сети ниже), для точки с НДС 21% (Чехия) можно поставить около 0,58. В месяц с разовыми расходами или после убыточного месяца формула будет немного завышать.
+That is why the coefficient became a property of the point (default 0.56 — see the calculation from the network's costs below); for a point with 21% VAT (Czechia) about 0.58 works. In a month with one-off costs or after a loss-making month the formula slightly overstates profit.
 
-### Расчёт по расходам сети (декабрь 2026)
+### Calculation from the network's costs (December 2026)
 
-Постоянные расходы в месяц (Pool expenses + аренда, интернет и подписки на терминал всех 15 кофеен группы) и выручка с НДС, при которой группа выходит в ноль (по ноябрю и октябрю 2026):
+Fixed costs per month (Pool expenses + rent, internet and terminal subscriptions of all 15 cafés of the group) and the revenue including VAT at which the group breaks even (based on November and October 2026):
 
-| Группа | Pool expenses | Кофейни (аренда, интернет, подписки) | Постоянные всего | Ноль при выручке с НДС | Прибыль с €1 сверх нуля |
+| Group | Pool expenses | Cafés (rent, internet, subscriptions) | Fixed costs total | Break-even revenue with VAT | Profit per €1 above break-even |
 |---|---|---|---|---|---|
-| Riverside-1 | 3 575 € | 3 393 € | 6 968 € | 12 100–12 600 € | 0,55–0,58 |
-| Riverside-2 | 3 475 € | 1 838 € | 5 313 € | 9 300–9 600 € | 0,56–0,57 |
-| Hilltop-1 | 3 675 € | 2 098 € | 5 773 € | 10 000–10 200 € | 0,57–0,58 |
+| Riverside-1 | €3,575 | €3,393 | €6,968 | €12,100–12,600 | 0.55–0.58 |
+| Riverside-2 | €3,475 | €1,838 | €5,313 | €9,300–9,600 | 0.56–0.57 |
+| Hilltop-1 | €3,675 | €2,098 | €5,773 | €10,000–10,200 | 0.57–0.58 |
 
-Переменные расходы (кофе, молоко, стаканы, эквайринг 3,5%) — 24–26% выручки с НДС. Отсюда пороги в настройках точек: 12 300 / 9 450 / 10 100 € и коэффициенты 0,565 / 0,56 / 0,57; по умолчанию для новой точки — 0,56.
+Variable costs (coffee, milk, cups, 3.5% card processing) are 24–26% of revenue including VAT. Hence the thresholds in the point settings: €12,300 / €9,450 / €10,100 and coefficients 0.565 / 0.56 / 0.57; the default for a new point is 0.56.
 
-## Ограничения
+## Limitations
 
-- Формула не знает о разовых расходах конкретного месяца и о переносе убытка: после убыточного месяца реальная выплата будет ниже.
-- Приложение берёт выручку по картам (Credit Card из MoMa), а модель построена по всей выручке (колонка I). Если заметная часть выручки идёт не по картам, доля будет занижена.
-- Сильная сезонность: летом (июль–август) точки уходят ниже порога.
+- The formula does not know about a month's one-off costs or carried-over losses: after a loss-making month the actual payout is lower.
+- The app takes card revenue, while the model is built on total revenue (column I). If a noticeable part of revenue is not by card, your profit is understated.
+- Strong seasonality: in summer (July–August) the points drop below the threshold.
 
-## Как пересчитать
+## How to recalculate
 
-1. Выгрузить из листов точек колонки I (Revenue) и N (Profit) за последние 12 месяцев.
-2. Посчитать `k` по формуле наименьших квадратов выше при выбранном пороге.
-3. Сверить с фактическими выплатами (колонка C) за последний месяц.
-4. Поменять коэффициент в настройках нужной точки BBBar; если меняется значение по умолчанию — `ProfitFormula.defaultProfitPerEuro` и этот документ.
+1. Export columns I (Revenue) and N (Profit) for the last 12 months from the points' sheets.
+2. Compute `k` with the least-squares formula above for the chosen threshold.
+3. Compare with the actual payouts (column C) for the last month.
+4. Change the coefficient in the settings of that point; if the default changes, update `ProfitFormula.defaultProfitPerEuro` and this document (both languages).

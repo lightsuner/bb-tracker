@@ -1,6 +1,6 @@
 # Developing BB Tracker
 
-How to build, test and release BB Tracker. The project's internal name is **BBBar**: you will see it in module, target and script names. Rules for AI agents are in [AGENTS.md](../AGENTS.md) (in Russian); where the profit formula comes from is in [profit-model.md](profit-model.md) (in Russian).
+How to build, test and release BB Tracker. The project's internal name is **BBBar**: you will see it in module, target and script names. Rules for AI agents are in [AGENTS.md](../AGENTS.md) (in Russian); where the profit formula comes from is in [profit-model.md](profit-model.md).
 
 - macOS 13+, universal (Apple Silicon + Intel), about 2 MB, Swift 6 + SwiftUI, no third-party libraries.
 - iPhone app: iOS 17+, shares the logic (`BBBarCore`) and UI pieces (`BBBarUI`) with the Mac app.
