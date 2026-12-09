@@ -1,6 +1,6 @@
 cask "bb-tracker" do
-  version "0.0.0"
-  sha256 :no_check
+  version "1.0.0"
+  sha256 "5e63e6890a8ec89fd1f6fc60ee6b32533061509df3a78a6beaffe745131f6ac2"
 
   url "https://github.com/lightsuner/bb-tracker/releases/download/v#{version}/BB-Tracker-#{version}.zip"
   name "BB Tracker"
