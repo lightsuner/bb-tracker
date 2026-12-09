@@ -1,4 +1,4 @@
-# Релиз по тегу v*: собирает BBBar.app, публикует zip в GitHub Releases и обновляет cask Homebrew в main.
+# Релиз по тегу v*: собирает «BB Tracker.app», публикует zip в GitHub Releases и обновляет cask Homebrew в main.
 # Репозиторий в формате SHA-256: клонируем обычным git (через gh auth setup-git) — так формат определяется сам;
 # поддержка SHA-256 в actions/checkout не проверена.
 name: Release
@@ -27,24 +27,24 @@ jobs:
           git clone --depth 1 --branch "$TAG" "https://github.com/$GITHUB_REPOSITORY.git" src
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
-      - name: Build BBBar.app
+      - name: Build BB Tracker.app
         working-directory: src
         run: |
           swift --version
           ./scripts/build-app.sh
-          codesign --verify --deep --strict build/BBBar.app
+          codesign --verify --deep --strict "build/BB Tracker.app"
 
       - name: Package
         working-directory: src
         run: |
-          ditto -c -k --sequesterRsrc --keepParent build/BBBar.app "BBBar-$VERSION.zip"
-          echo "SHA256=$(shasum -a 256 "BBBar-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          ditto -c -k --sequesterRsrc --keepParent "build/BB Tracker.app" "BB-Tracker-$VERSION.zip"
+          echo "SHA256=$(shasum -a 256 "BB-Tracker-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
       - name: Publish the release
         working-directory: src
         run: |
-          gh release create "$TAG" "BBBar-$VERSION.zip" \
-            --repo "$GITHUB_REPOSITORY" --title "BBBar $VERSION" --generate-notes --verify-tag
+          gh release create "$TAG" "BB-Tracker-$VERSION.zip" \
+            --repo "$GITHUB_REPOSITORY" --title "BB Tracker $VERSION" --generate-notes --verify-tag
 
       - name: Update the Homebrew cask
         run: |
@@ -53,7 +53,7 @@ jobs:
           sed -i '' -E \
             -e "s/^  version \".*\"$/  version \"$VERSION\"/" \
             -e "s/^  sha256 .*$/  sha256 \"$SHA256\"/" \
-            Casks/bbbar.rb
+            Casks/bb-tracker.rb
           git diff --exit-code --quiet && { echo "Cask already up to date"; exit 0; }
           # Автор коммитов в репозитории — владелец (см. AGENTS.md, раздел Git).
           git config user.name "lightsuner"

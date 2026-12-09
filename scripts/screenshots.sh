@@ -1,7 +1,8 @@
 #!/bin/bash
-# Картинки для README (docs/images): окно приложения (светлое и тёмное) и панель меню, на английском и русском.
+# Картинки для README (docs/images): окно приложения (светлое и тёмное), панель меню и экран iPhone, на английском и русском.
 # Только тестовые данные (BBBAR_MOCK=1), конец месяца (BBBAR_MOCK_DAY=31) — ваши точки и пароли не трогаются.
 # Окно снимается по-настоящему через screencapture: нужно разрешение «Запись экрана» для терминала.
+# iPhone — в симуляторе (SIMULATOR, по умолчанию iPhone 17 Pro); SKIP_IPHONE=1 — без него.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -32,5 +33,33 @@ for LANG_CODE in en ru; do
         swift "$TOOLS" crop "$TMP/window.png" "$OUT/window-$LANG_CODE-$THEME.png" 790
     done
 done
+
+# iPhone: сборка для симулятора, запуск в тестовом режиме, снимок экрана (верхняя часть, где карточки).
+if [ "${SKIP_IPHONE:-}" != 1 ]; then
+    export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+    SIM="${SIMULATOR:-iPhone 17 Pro}"
+    xcodebuild -project iOS/BBBar.xcodeproj -scheme BBBarPhone -configuration Debug \
+        -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath "$TMP/dd" build -quiet >&2
+    PHONE_APP="$TMP/dd/Build/Products/Debug-iphonesimulator/BBBarPhone.app"
+    BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$PHONE_APP/Info.plist")
+    xcrun simctl boot "$SIM" 2>/dev/null || true
+    xcrun simctl bootstatus "$SIM" -b >/dev/null
+    xcrun simctl status_bar "$SIM" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+    xcrun simctl install "$SIM" "$PHONE_APP"
+    for LANG_CODE in en ru; do
+        for THEME in light dark; do
+            xcrun simctl ui "$SIM" appearance "$THEME"
+            xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+            SIMCTL_CHILD_BBBAR_MOCK=1 SIMCTL_CHILD_BBBAR_MOCK_DAY=31 SIMCTL_CHILD_BBBAR_LANGUAGE=$LANG_CODE \
+                xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
+            sleep 4
+            xcrun simctl io "$SIM" screenshot --type=png "$TMP/phone.png" 2>/dev/null
+            swift "$TOOLS" crop "$TMP/phone.png" "$OUT/iphone-$LANG_CODE-$THEME.png" 1412
+        done
+    done
+    xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+    xcrun simctl uninstall "$SIM" "$BUNDLE_ID"
+    xcrun simctl status_bar "$SIM" clear
+fi
 
 ls -la "$OUT" >&2

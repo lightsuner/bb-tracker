@@ -1,11 +1,11 @@
 #!/bin/bash
-# Собирает build/BBBar.app — Universal (Apple Silicon + Intel), macOS 13+.
+# Собирает «build/BB Tracker.app» (внутреннее имя проекта — BBBar) — Universal (Apple Silicon + Intel), macOS 13+.
 # Работает и с Xcode, и только с Command Line Tools.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-APP="$ROOT/build/BBBar.app"
+APP="$ROOT/build/BB Tracker.app"
 VERSION="${VERSION:-0.1.0}"
 
 build_arch() {
@@ -36,8 +36,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key><string>com.turretlabs.bbbar</string>
-    <key>CFBundleName</key><string>BBBar</string>
-    <key>CFBundleDisplayName</key><string>BBBar</string>
+    <key>CFBundleName</key><string>BB Tracker</string>
+    <key>CFBundleDisplayName</key><string>BB Tracker</string>
     <key>CFBundleExecutable</key><string>BBBar</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>

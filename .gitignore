@@ -3,3 +3,8 @@ build/
 **/xcuserdata/
 .swiftpm/
 .DS_Store
+# Спецификации — только локально (см. AGENTS.md)
+docs/spec.md
+docs/ios-plan.md
+docs/moma/
+docs/README.md

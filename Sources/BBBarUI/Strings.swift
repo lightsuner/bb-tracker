@@ -85,8 +85,9 @@ extension L {
 
     // MARK: - Карточка и подробности точки
 
+    /// После текста вид рисует значок чашки (SF Symbol): эмодзи ☕ на iPhone может не отрисоваться.
     public static func todaySummary(_ revenue: String, _ cups: String) -> String {
-        tr(en: "today \(revenue) · \(cups) ☕", ru: "сегодня \(revenue) · \(cups) ☕")
+        tr(en: "today \(revenue) · \(cups)", ru: "сегодня \(revenue) · \(cups)")
     }
     public static func yourShareHelp(_ percent: String) -> String {
         tr(en: "Your \(percent) of the point's profit for the month", ru: "Ваши \(percent) от прибыли точки за месяц")

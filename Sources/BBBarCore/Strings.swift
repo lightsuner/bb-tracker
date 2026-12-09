@@ -75,8 +75,8 @@ extension L {
             en: "MoMa did not give access to this point's data. Check that the account has access to the dashboard.",
             ru: "MoMa не дал доступ к данным этой точки. Проверьте, что у аккаунта есть доступ к дашборду.")
         public static let notFound = Phrase(
-            en: "MoMa did not find the data: the service may have changed. Update BBBar or tell the developer.",
-            ru: "MoMa не нашёл данные: возможно, сервис изменился. Обновите BBBar или сообщите разработчику.")
+            en: "MoMa did not find the data: the service may have changed. Update BB Tracker or tell the developer.",
+            ru: "MoMa не нашёл данные: возможно, сервис изменился. Обновите BB Tracker или сообщите разработчику.")
         public static let rateLimited = Phrase(
             en: "MoMa asks to wait: too many requests. The data will refresh later on its own.",
             ru: "MoMa просит подождать: слишком много запросов. Данные обновятся позже сами.")
@@ -104,11 +104,11 @@ extension L {
 
         // Keychain
         public static let keychainDenied = Phrase(
-            en: "No access to the passwords in the Keychain. Allow BBBar access (preferably “Always Allow”) and refresh.",
-            ru: "Нет доступа к паролям в Keychain. Разрешите доступ BBBar (лучше «Разрешать всегда») и обновите.")
+            en: "No access to the passwords in the Keychain. Allow BB Tracker access (preferably “Always Allow”) and refresh.",
+            ru: "Нет доступа к паролям в Keychain. Разрешите доступ BB Tracker (лучше «Разрешать всегда») и обновите.")
         public static let keychainEntitlement = Phrase(
-            en: "This BBBar build has no Keychain entitlement. Reinstall the app.",
-            ru: "У этой сборки BBBar нет права на Keychain. Переустановите приложение.")
+            en: "This BB Tracker build has no Keychain entitlement. Reinstall the app.",
+            ru: "У этой сборки BB Tracker нет права на Keychain. Переустановите приложение.")
         public static let keychainFailed = Phrase(
             en: "Could not read or save the password in the Keychain.",
             ru: "Не удалось прочитать или сохранить пароль в Keychain.")

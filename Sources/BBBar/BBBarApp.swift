@@ -59,7 +59,7 @@ struct BBBarApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("BBBar", id: MainWindowView.windowID) {
+        Window(L.appName, id: MainWindowView.windowID) {
             MainWindowView()
                 .environmentObject(store)
                 .environmentObject(dashboard)

@@ -3,12 +3,14 @@ import BBBarCore
 // Тексты приложения для Mac (строка меню, окно, настройки). Общие с iPhone — в BBBarUI/Strings.swift.
 
 extension L {
-    static var settingsWindowTitle: String { tr(en: "BBBar Settings", ru: "Настройки BBBar") }
+    /// Название приложения на экране (Dock, окна, меню); внутри проекта оно по-прежнему BBBar.
+    static let appName = "BB Tracker"
+    static var settingsWindowTitle: String { tr(en: "\(appName) Settings", ru: "Настройки \(appName)") }
     static var settingsIntro: String {
         tr(en: "Passwords are stored in this Mac's Keychain. Formula: (monthly revenue − threshold) × point coefficient × your %.",
            ru: "Пароли хранятся в Keychain этого Mac. Формула: (выручка за месяц − порог) × коэффициент точки × ваш %.")
     }
-    static var launchAtLogin: String { tr(en: "Open BBBar at login", ru: "Запускать BBBar при входе в систему") }
+    static var launchAtLogin: String { tr(en: "Open \(appName) at login", ru: "Запускать \(appName) при входе в систему") }
     static var launchAtLoginNeedsApproval: String {
         tr(en: "macOS is waiting for approval in Login Items.", ru: "macOS ждёт подтверждения в «Объектах входа».")
     }

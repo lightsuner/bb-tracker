@@ -1,90 +1,93 @@
-# Разработка BBBar
+# Developing BB Tracker
 
-Как собрать, проверить и выпустить BBBar. Как приложение должно работать — [spec.md](spec.md), откуда формула — [profit-model.md](profit-model.md). Правила для ИИ-агентов — [AGENTS.md](../AGENTS.md).
+How to build, test and release BB Tracker. The project's internal name is **BBBar**: you will see it in module, target and script names. Rules for AI agents are in [AGENTS.md](../AGENTS.md) (in Russian); where the profit formula comes from is in [profit-model.md](profit-model.md) (in Russian).
 
-- macOS 13+, Universal (Apple Silicon + Intel), ~2 МБ, Swift 6 + SwiftUI, без сторонних библиотек.
-- Пароли MoMa хранятся в Keychain, токены — только в памяти.
+- macOS 13+, universal (Apple Silicon + Intel), about 2 MB, Swift 6 + SwiftUI, no third-party libraries.
+- iPhone app: iOS 17+, shares the logic (`BBBarCore`) and UI pieces (`BBBarUI`) with the Mac app.
+- Passwords are stored in the Keychain; access tokens live only in memory.
 
-## Собрать и запустить
+## Build and run
 
 ```bash
 ./scripts/install.sh
 ```
 
-Скрипт собирает `build/BBBar.app` (Universal, подпись «BBBar Local Signing», если сертификат есть в Keychain, иначе ad-hoc), закрывает запущенный BBBar, ставит приложение в `/Applications` и запускает. Только собрать, без установки: `./scripts/build-app.sh` (версия — `VERSION=1.2.3`, по умолчанию 0.1.0). Работает и с Xcode, и только с Command Line Tools.
+Builds `build/BB Tracker.app` (universal; signed with the local "BBBar Local Signing" certificate if it is in your Keychain, ad-hoc otherwise), quits the running copy, installs the app to `/Applications` and launches it. A copy installed under the old name (`/Applications/BBBar.app`) is removed.
 
-После запуска в строке меню появится чашка. При первом запуске BBBar включает автозапуск при входе в систему (выключается в настройках). Дальше: ⚙︎ → «Добавить точку». Точка сохранится только после успешного входа в MoMa.
+Build only, without installing: `./scripts/build-app.sh` (set the version with `VERSION=1.2.3`, default 0.1.0). Works with Xcode or with the Command Line Tools alone.
 
-В Xcode: `open Package.swift`, схема `BBBar` запускает приложение, ⌘U — тесты.
+On first launch the app adds itself to login items (you can turn this off in Settings). Then: ⚙︎ → **Add point**. A point is saved only after a successful sign-in.
 
-## Тестовые данные
+In Xcode: `open Package.swift`, the `BBBar` scheme runs the app, ⌘U runs the tests.
 
-Режим без логинов, с тестовыми точками. Ваши настройки и пароли он не трогает:
+## Test data
+
+A mode without real logins, with test points. It does not touch your settings or passwords:
 
 ```bash
-BBBAR_MOCK=1 build/BBBar.app/Contents/MacOS/BBBar
+BBBAR_MOCK=1 ".build/debug/BBBar"
 ```
 
-- `BBBAR_MOCK_COUNT=4` — сколько точек (по умолчанию 3);
-- `BBBAR_MOCK_DAY=31` — день текущего месяца для тестовых данных (выручка за месяц растёт к концу месяца);
-- `BBBAR_LANGUAGE=en|ru` — язык интерфейса;
-- `BBBAR_SNAPSHOT=/tmp/menu.png` — нарисовать панель меню в PNG и выйти (`BBBAR_SNAPSHOT_VIEW=main` — окно приложения);
-- `BBBAR_OPEN_WINDOW=main` — открыть окно при запуске.
+- `BBBAR_MOCK_COUNT=4`: number of points (default 3);
+- `BBBAR_MOCK_DAY=31`: day of the current month for test data (monthly revenue grows towards the end of the month);
+- `BBBAR_LANGUAGE=en|ru`: interface language;
+- `BBBAR_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBBAR_SNAPSHOT_VIEW=main` renders the app window);
+- `BBBAR_OPEN_WINDOW=main`: open the window at launch.
 
-Картинки для README (`docs/images`) пересобирает `./scripts/screenshots.sh`: окно в светлой и тёмной теме и панель меню, на английском и русском. Окно снимается настоящим `screencapture`, поэтому терминалу нужно разрешение «Запись экрана».
+`./scripts/screenshots.sh` regenerates the README images in `docs/images`: the app window in light and dark mode, the menu bar panel and the iPhone screen, in English and Russian. The window is captured with `screencapture`, so your terminal needs the Screen Recording permission. The iPhone screen is captured in the simulator (`SIMULATOR`, default iPhone 17 Pro; `SKIP_IPHONE=1` skips it).
 
-## Проверки
+## Tests
 
 ```bash
 ./scripts/test-all.sh
 ```
 
-Все тесты: macOS, пакет в симуляторе iOS, приложение iPhone (`mac`, `ios`, `phone` — по отдельности). Только логика: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` (нужен Xcode, тесты на Swift Testing).
+Runs everything: macOS, the package in the iOS simulator and the iPhone app (`mac`, `ios`, `phone` run them separately). Logic only: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` (needs Xcode: the tests use Swift Testing).
 
-Покрыта логика из `BBBarCore`: формула и центы, шкала цвета денег, полоса порога, формат чисел, разбор виджетов (JSON из APK), курсы ЕЦБ, снимок точки с пересчётом валют, клиент MoMa на тестовом сервере (варианты входа, запоминание, обновление токена), точки и пароли (память и Keychain), обновление данных (итог, отказ во входе, последний удачный снимок, смена коэффициента), языки.
+The tests cover `BBBarCore`: the profit formula and cents, the money color scale, the threshold bar, number formatting, parsing of the server's widgets, ECB exchange rates, currency conversion, the API client against a local stub server (sign-in variants, token refresh), points and passwords (memory and Keychain), refresh logic (totals, rejected sign-in, last good snapshot, coefficient changes) and languages.
 
-Нагрузочная проверка (утечки, память, скорость) на локальном тестовом сервере MoMa — в [AGENTS.md](../AGENTS.md#команды).
+A stress test (leaks, memory, speed) against a local fake server is described in [AGENTS.md](../AGENTS.md).
 
 ## iPhone
 
-Приложение **BB Tracker** (iOS 17+) с виджетом: `iOS/BBBar.xcodeproj`, цель и схема `BBBarPhone`. Логика и интерфейс общие с Mac (`BBBarCore`, `BBBarUI`). План и статус — [ios-plan.md](ios-plan.md).
+The iPhone app with its widget lives in `iOS/BBBar.xcodeproj`, target and scheme `BBBarPhone`.
 
 ```bash
 ./scripts/install-ios.sh
 ```
 
-Собирает и ставит приложение на подключённый iPhone. Нужен Apple ID в Xcode → Settings → Accounts. С бесплатным Apple ID приложение работает 7 дней, потом переустановить; после первой установки на телефоне: Настройки → Основные → VPN и управление устройством → доверять разработчику.
+Builds the app and installs it on a connected iPhone. You need an Apple ID in Xcode → Settings → Accounts. With a free Apple ID the app works for 7 days, then you reinstall it. After the first install, on the phone: Settings → General → VPN & Device Management → trust the developer.
 
-## Выпуск релиза
+## Releasing
 
-Релизы собирает GitHub Actions ([.github/workflows/release.yml](../.github/workflows/release.yml)) по тегу `v*`:
+GitHub Actions builds releases ([.github/workflows/release.yml](../.github/workflows/release.yml)) when a `v*` tag is pushed:
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Workflow на `macos-26`:
+The workflow runs on `macos-26` and:
 
-1. собирает `BBBar.app` (`VERSION` из тега, подпись ad-hoc — сертификата на сервере нет);
-2. упаковывает в `BBBar-<версия>.zip` и публикует релиз на GitHub с этим файлом и автоматическими заметками;
-3. обновляет версию и `sha256` в cask Homebrew ([Casks/bbbar.rb](../Casks/bbbar.rb)) и коммитит это в `main`.
+1. builds `BB Tracker.app` (`VERSION` from the tag, ad-hoc signature: there is no certificate on the runner);
+2. packs it into `BB-Tracker-<version>.zip` and publishes a GitHub release with that file and generated notes;
+3. updates the version and `sha256` in the Homebrew cask ([Casks/bb-tracker.rb](../Casks/bb-tracker.rb)) and commits it to `main`.
 
-После релиза `git pull`, чтобы забрать коммит с cask.
+Run `git pull` after a release to get the cask commit.
 
 ### Homebrew
 
-Cask лежит в этом же репозитории, поэтому сам репозиторий работает как tap:
+The cask lives in this repository, so the repository itself is a tap:
 
 ```bash
 brew tap lightsuner/bb-tracker https://github.com/lightsuner/bb-tracker
-brew install --cask bbbar
+brew install --cask bb-tracker
 ```
 
-В официальный `homebrew/cask` (`brew install --cask bbbar` без tap) приложение сейчас не попадёт: туда принимают только подписанные Developer ID и нотаризованные приложения (с 1 сентября 2026 остальные отключаются) и только достаточно известные проекты. Для этого нужен Apple Developer Program (99 $ в год): подпись Developer ID и нотаризация в workflow, после этого — заявка в `homebrew/cask`.
+The app cannot go into the official `homebrew/cask` (plain `brew install --cask bb-tracker` without a tap) yet. It accepts only apps signed with a Developer ID and notarized by Apple (other casks are disabled since September 1, 2026), and only reasonably well-known projects. That needs the Apple Developer Program ($99 a year): Developer ID signing and notarization in the workflow, then a submission to `homebrew/cask`.
 
-## Известное
+## Known issues
 
-- **Иконку может быть не видно.** Если в строке меню мало места (длинное меню активного приложения, например Xcode), macOS прячет часть значков. Переключитесь на Finder или освободите место в строке меню.
-- **Keychain.** Все пароли лежат одной записью и читаются один раз за запуск. Локальные сборки подписываются сертификатом «BBBar Local Signing» (связка «Вход», самоподписанный, на 10 лет), релизы — ad-hoc. После каждой новой сборки macOS один раз спрашивает доступ к паролям: без Team ID Keychain привязывает запись к хэшу конкретной сборки (partition `cdhash:`). Без пересборок после «Разрешать всегда» запросов нет. Убрать запросы и после пересборок можно только подписью с Team ID (Apple Development или Developer ID). Удалить сертификат: «Связка ключей» → «Мои сертификаты» → BBBar Local Signing.
-- **Gatekeeper.** Релизы не нотаризованы, поэтому после установки или обновления macOS блокирует первый запуск: Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть».
+- **The menu bar icon may be hidden.** When the menu bar is crowded (an active app with a long menu, such as Xcode), macOS hides some icons. Switch to Finder or free up space.
+- **Keychain prompts.** All passwords are stored in one Keychain item and read once per launch. Local builds are signed with the self-signed "BBBar Local Signing" certificate, releases are signed ad-hoc. After every new build macOS asks once for access to the passwords: without a Team ID the Keychain ties the item to the hash of that build (`cdhash:` partition). Without rebuilds there are no prompts after **Always Allow**. Only a signature with a Team ID (Apple Development or Developer ID) removes the prompts across builds.
+- **Gatekeeper.** Releases are not notarized, so after installing or updating macOS blocks the first launch: System Settings → Privacy & Security → **Open Anyway**.
