@@ -56,10 +56,10 @@
 
 ```bash
 brew tap lightsuner/bb-tracker https://github.com/lightsuner/bb-tracker
-brew install --cask bb-tracker
+brew install --cask lightsuner/bb-tracker/bb-tracker
 ```
 
-Обновить потом: `brew upgrade --cask bb-tracker`.
+Полное имя говорит Homebrew доверять именно этому cask из tap. Обновить потом: `brew upgrade --cask bb-tracker`.
 
 ### Скачать
 

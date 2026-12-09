@@ -56,10 +56,10 @@ Owning a share in a coffee point usually means opening a dashboard, adding up ca
 
 ```bash
 brew tap lightsuner/bb-tracker https://github.com/lightsuner/bb-tracker
-brew install --cask bb-tracker
+brew install --cask lightsuner/bb-tracker/bb-tracker
 ```
 
-Update later with `brew upgrade --cask bb-tracker`.
+The full name tells Homebrew to trust this one cask from the tap. Update later with `brew upgrade --cask bb-tracker`.
 
 ### Download
 

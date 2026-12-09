@@ -81,10 +81,19 @@ The cask lives in this repository, so the repository itself is a tap:
 
 ```bash
 brew tap lightsuner/bb-tracker https://github.com/lightsuner/bb-tracker
-brew install --cask bb-tracker
+brew install --cask lightsuner/bb-tracker/bb-tracker
 ```
 
-The app cannot go into the official `homebrew/cask` (plain `brew install --cask bb-tracker` without a tap) yet. It accepts only apps signed with a Developer ID and notarized by Apple (other casks are disabled since September 1, 2026), and only reasonably well-known projects. That needs the Apple Developer Program ($99 a year): Developer ID signing and notarization in the workflow, then a submission to `homebrew/cask`.
+Since Homebrew 6, casks from non-official taps must be trusted: installing by the full name (`lightsuner/bb-tracker/bb-tracker`) trusts just this cask, after that the short name works for upgrades.
+
+The app cannot go into the official `homebrew/cask` (plain `brew install --cask bb-tracker` without a tap) yet. It requires two things (Homebrew's Acceptable Casks and Package Acceptance Policy):
+
+- **Gatekeeper.** The app must pass Gatekeeper: signed with a Developer ID and notarized by Apple (casks that fail are disabled since September 1, 2026). That needs the Apple Developer Program ($99 a year) and signing plus notarization in the release workflow.
+- **Notability.** A self-submission by the repository owner needs at least 90 forks, 90 watchers or 225 stars (30 / 30 / 75 when someone else submits it), and the repository must be at least 30 days old.
+
+Then: `brew audit --cask --new --online` and a pull request to `Homebrew/homebrew-cask`.
+
+Without that, the shortest install is a separate tap repository named `homebrew-tap`: `brew install --cask lightsuner/tap/bb-tracker` taps it automatically in one command.
 
 ## Known issues
 
