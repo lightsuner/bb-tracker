@@ -22,6 +22,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тест
 ./scripts/build-app.sh           # «build/BB Tracker.app»: Universal, подпись «BBTracker Local Signing»
 ./scripts/install.sh             # сборка + установка в /Applications + запуск (рабочая копия пользователя)
 ./scripts/make-dmg.sh            # «build/BB-Tracker-<версия>.dmg» из собранного приложения (для релиза)
+./scripts/make-dmg-layout.sh     # оформление окна DMG (Resources/dmg: фон, DS_Store) — только при его изменении, нужен Finder
 ./scripts/screenshots.sh         # картинки для README в docs/images: Mac и симулятор iPhone (тестовые данные, нужна «Запись экрана»)
 ```
 
@@ -59,7 +60,8 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 | `Tests/BBTrackerCoreTests` | Тесты логики + JSON виджетов из APK (`Fixtures/`) |
 | `iOS/` | Приложение для iPhone: `BBTracker.xcodeproj` (цель `BBTrackerPhone`, общая схема, папки синхронизируются с диском — новые файлы подхватываются сами), `BBTracker/` (экраны), `BBTrackerPhoneTests/` (Keychain внутри приложения), `BBTrackerPhoneUITests/` (UI-тесты в тестовом режиме) |
 | `Tests/BBTrackerUITests` | Тесты общего интерфейса: цвета, формат сумм, отрисовка карточки |
-| `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift`, `screenshots.sh` + `screenshot-tools.swift` (картинки для README) |
+| `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift`, `make-dmg.sh` (образ диска) + `make-dmg-layout.sh` и `make-dmg-background.swift` (оформление окна), `screenshots.sh` + `screenshot-tools.swift` (картинки для README) |
+| `Resources/` | `AppIcon.icns`, `dmg/` — фон окна DMG (`background.tiff`, 1x + 2x) и раскладка (`DS_Store`; ссылка на фон привязана к имени тома «BB Tracker») |
 | `docs/` | В репозитории: `profit-model.md` (английский) и `profit-model.ru.md`, `development.md` (на английском: сборка, проверки, релизы), `images/` (картинки для README). Локально: спецификации (см. выше) |
 | `README.md`, `README.ru.md` | Страница продукта для пользователей: английская (основная) и русская |
 | `.github/workflows/release.yml` | Релиз по тегу `v*`: сборка, DMG (`scripts/make-dmg.sh`) в GitHub Releases, обновление cask |

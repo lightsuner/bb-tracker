@@ -76,6 +76,8 @@ The workflow runs on `macos-26` and:
 
 Run `git pull` after a release to get the cask commit.
 
+The disk image window (background with an arrow, icon positions) comes from two prepared files in `Resources/dmg`: `background.tiff` and `DS_Store`. `make-dmg.sh` only copies them, so it needs no Finder and works on the runner. To change the design, edit `scripts/make-dmg-background.swift` and run `./scripts/make-dmg-layout.sh` locally: it lays the window out in Finder (macOS asks once for permission to control Finder) and saves both files. Keep the volume name "BB Tracker": the layout refers to the background through it.
+
 ### Homebrew
 
 The cask lives in this repository, so the repository itself is a tap:
