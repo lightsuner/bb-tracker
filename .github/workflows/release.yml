@@ -1,4 +1,4 @@
-# Релиз по тегу v*: собирает «BB Tracker.app», публикует zip в GitHub Releases и обновляет cask Homebrew в main.
+# Релиз по тегу v*: собирает «BB Tracker.app», публикует DMG в GitHub Releases и обновляет cask Homebrew в main.
 # Репозиторий в формате SHA-256: клонируем обычным git (через gh auth setup-git) — так формат определяется сам;
 # поддержка SHA-256 в actions/checkout не проверена.
 name: Release
@@ -37,13 +37,13 @@ jobs:
       - name: Package
         working-directory: src
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "build/BB Tracker.app" "BB-Tracker-$VERSION.zip"
-          echo "SHA256=$(shasum -a 256 "BB-Tracker-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          ./scripts/make-dmg.sh
+          echo "SHA256=$(shasum -a 256 "build/BB-Tracker-$VERSION.dmg" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
       - name: Publish the release
         working-directory: src
         run: |
-          gh release create "$TAG" "BB-Tracker-$VERSION.zip" \
+          gh release create "$TAG" "build/BB-Tracker-$VERSION.dmg" \
             --repo "$GITHUB_REPOSITORY" --title "BB Tracker $VERSION" --generate-notes --verify-tag
 
       - name: Update the Homebrew cask

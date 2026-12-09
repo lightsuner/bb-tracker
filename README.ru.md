@@ -63,7 +63,7 @@ brew install --cask lightsuner/bb-tracker/bb-tracker
 
 ### Скачать
 
-Скачайте `BB-Tracker-<версия>.zip` из [последнего релиза](https://github.com/lightsuner/bb-tracker/releases/latest), распакуйте и перетащите **BB Tracker** в **Программы**.
+Скачайте `BB-Tracker-<версия>.dmg` из [последнего релиза](https://github.com/lightsuner/bb-tracker/releases/latest), откройте и перетащите **BB Tracker** в **Программы**.
 
 ### Первый запуск
 

@@ -21,6 +21,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тест
 ./scripts/install-ios.sh         # сборка и установка на подключённый iPhone (нужен Apple ID в Xcode → Settings → Accounts)
 ./scripts/build-app.sh           # «build/BB Tracker.app»: Universal, подпись «BBTracker Local Signing»
 ./scripts/install.sh             # сборка + установка в /Applications + запуск (рабочая копия пользователя)
+./scripts/make-dmg.sh            # «build/BB-Tracker-<версия>.dmg» из собранного приложения (для релиза)
 ./scripts/screenshots.sh         # картинки для README в docs/images: Mac и симулятор iPhone (тестовые данные, нужна «Запись экрана»)
 ```
 
@@ -61,7 +62,7 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 | `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift`, `screenshots.sh` + `screenshot-tools.swift` (картинки для README) |
 | `docs/` | В репозитории: `profit-model.md` (английский) и `profit-model.ru.md`, `development.md` (на английском: сборка, проверки, релизы), `images/` (картинки для README). Локально: спецификации (см. выше) |
 | `README.md`, `README.ru.md` | Страница продукта для пользователей: английская (основная) и русская |
-| `.github/workflows/release.yml` | Релиз по тегу `v*`: сборка, zip в GitHub Releases, обновление cask |
+| `.github/workflows/release.yml` | Релиз по тегу `v*`: сборка, DMG (`scripts/make-dmg.sh`) в GitHub Releases, обновление cask |
 | `Casks/bb-tracker.rb` | Cask Homebrew (репозиторий — tap): версию и `sha256` обновляет workflow релиза |
 
 ## Правила

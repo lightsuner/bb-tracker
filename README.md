@@ -63,7 +63,7 @@ The full name tells Homebrew to trust this one cask from the tap. Update later w
 
 ### Download
 
-Get `BB-Tracker-<version>.zip` from the [latest release](https://github.com/lightsuner/bb-tracker/releases/latest), unzip it and drag **BB Tracker** to **Applications**.
+Get `BB-Tracker-<version>.dmg` from the [latest release](https://github.com/lightsuner/bb-tracker/releases/latest), open it and drag **BB Tracker** to **Applications**.
 
 ### First launch
 

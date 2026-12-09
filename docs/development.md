@@ -71,7 +71,7 @@ git push origin v1.0.0
 The workflow runs on `macos-26` and:
 
 1. builds `BB Tracker.app` (`VERSION` from the tag, ad-hoc signature: there is no certificate on the runner);
-2. packs it into `BB-Tracker-<version>.zip` and publishes a GitHub release with that file and generated notes;
+2. packs it into a disk image `BB-Tracker-<version>.dmg` (`scripts/make-dmg.sh`) and publishes a GitHub release with that file and generated notes;
 3. updates the version and `sha256` in the Homebrew cask ([Casks/bb-tracker.rb](../Casks/bb-tracker.rb)) and commits it to `main`.
 
 Run `git pull` after a release to get the cask commit.
