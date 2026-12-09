@@ -98,6 +98,8 @@ public final class Dashboard: ObservableObject {
         public var routes: SignInRouteMemory
         /// Язык из `BBBAR_LANGUAGE` (en, ru) — только в тестовых режимах: снимки экрана и UI-тесты.
         public var language: AppLanguage?
+        /// Доля месяца для тестовых данных (`BBBAR_MOCK_DAY`) — для снимков экрана в любой день месяца; `nil` — как сейчас.
+        public var mockMonthFraction: Double?
 
         public init(
             refreshInterval: TimeInterval = 300,
@@ -107,7 +109,8 @@ public final class Dashboard: ObservableObject {
             autoRefresh: Bool = true,
             logTiming: Bool = false,
             routes: SignInRouteMemory = .shared,
-            language: AppLanguage? = nil
+            language: AppLanguage? = nil,
+            mockMonthFraction: Double? = nil
         ) {
             self.refreshInterval = refreshInterval
             self.baseURL = baseURL
@@ -117,12 +120,14 @@ public final class Dashboard: ObservableObject {
             self.logTiming = logTiming
             self.routes = routes
             self.language = language
+            self.mockMonthFraction = mockMonthFraction
         }
 
         /// Из переменных окружения (только для проверок):
         /// `BBBAR_BASE_URL` — тестовый сервер, только на этом компьютере (127.0.0.1, localhost, ::1);
         /// `BBBAR_REFRESH_SECONDS` — работает только вместе с тестовым сервером или `BBBAR_MOCK=1`;
-        /// `BBBAR_LOG_TIMING=1`; `BBBAR_LANGUAGE` — язык интерфейса, только в тестовых режимах. Чужой адрес или частое обновление настоящего MoMa так не подставить.
+        /// `BBBAR_LOG_TIMING=1`; `BBBAR_LANGUAGE` — язык интерфейса, только в тестовых режимах;
+        /// `BBBAR_MOCK_DAY` — день текущего месяца для тестовых данных, только с `BBBAR_MOCK=1`. Чужой адрес или частое обновление настоящего MoMa так не подставить.
         public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> Configuration {
             let testServer = testServerURL(env)
             let testMode = testServer != nil || env["BBBAR_MOCK"] == "1"
@@ -131,8 +136,15 @@ public final class Dashboard: ObservableObject {
                 refreshInterval: interval ?? 300,
                 baseURL: testServer ?? MoMaClient.defaultBaseURL,
                 logTiming: env["BBBAR_LOG_TIMING"] == "1",
-                language: testMode ? env["BBBAR_LANGUAGE"].flatMap(AppLanguage.init(rawValue:)) : nil
+                language: testMode ? env["BBBAR_LANGUAGE"].flatMap(AppLanguage.init(rawValue:)) : nil,
+                mockMonthFraction: env["BBBAR_MOCK"] == "1" ? env["BBBAR_MOCK_DAY"].flatMap(Int.init).flatMap { mockMonthFraction(day: $0) } : nil
             )
+        }
+
+        /// Доля текущего месяца к концу дня `day` (1…число дней в месяце), иначе `nil`.
+        public static func mockMonthFraction(day: Int, now: Date = Date(), calendar: Calendar = .current) -> Double? {
+            guard let days = calendar.range(of: .day, in: .month, for: now)?.count, (1...days).contains(day) else { return nil }
+            return Double(day) / Double(days)
         }
 
         /// Адрес тестового сервера из `BBBAR_BASE_URL`, только если он на этом компьютере; иначе `nil`.
@@ -349,7 +361,8 @@ public final class Dashboard: ObservableObject {
                     fetched.append(FetchResult(point: point, data: .failure(FetchError(error: UserError(error))), auth: .unknown))
                     continue
                 }
-                group.addTask { [isMock] in await Self.fetch(point: point, client: client, mock: isMock) }
+                let mock: Double?? = isMock ? .some(configuration.mockMonthFraction) : nil
+                group.addTask { await Self.fetch(point: point, client: client, mock: mock) }
             }
             for await result in group { fetched.append(result) }
         }
@@ -408,9 +421,10 @@ public final class Dashboard: ObservableObject {
         return client
     }
 
-    private nonisolated static func fetch(point: CoffeePoint, client: MoMaClient?, mock: Bool) async -> FetchResult {
-        if mock {
-            return FetchResult(point: point, data: .success(MockData.dashboard(for: point)), auth: .ok)
+    /// `mock` — тестовый режим (`.some`) с долей месяца для тестовых данных (`nil` внутри — как сейчас).
+    private nonisolated static func fetch(point: CoffeePoint, client: MoMaClient?, mock: Double??) async -> FetchResult {
+        if case .some(let fraction) = mock {
+            return FetchResult(point: point, data: .success(MockData.dashboard(for: point, monthFraction: fraction)), auth: .ok)
         }
         guard let client else {
             return FetchResult(point: point, data: .failure(FetchError(error: .noPassword)), auth: .noCredentials)
@@ -434,9 +448,10 @@ public final class Dashboard: ObservableObject {
 
 /// Тестовые данные для запуска без логинов: BBBAR_MOCK=1.
 public enum MockData {
-    public static func dashboard(for point: CoffeePoint) -> DashboardData {
+    /// `monthFraction` — какая часть месяца прошла (по умолчанию — по текущей дате).
+    public static func dashboard(for point: CoffeePoint, monthFraction: Double? = nil) -> DashboardData {
         let seed = Double(point.name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 7)
-        let f = ProfitEstimator.monthFraction(now: Date())
+        let f = monthFraction ?? ProfitEstimator.monthFraction(now: Date())
         let monthly = 8_000 + seed * 1_000
         let day = monthly / 30
         func sales(_ amount: Double) -> CardSales { CardSales(amount: amount, transactions: Int(amount / 2.6)) }

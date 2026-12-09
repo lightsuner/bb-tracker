@@ -1,50 +1,102 @@
+<div align="center">
+
+<img src="docs/images/icon.png" width="128" alt="BBBar icon">
+
 # BBBar
 
-BBBar — приложение в строке меню macOS: выручка кофе-точек из MoMa и ваша доля прибыли за месяц на сегодня. Как работает — [docs/spec.md](docs/spec.md), откуда формула — [docs/profit-model.md](docs/profit-model.md). Для ИИ-агентов — [AGENTS.md](AGENTS.md).
+**Your coffee points' profit, right in the menu bar.**
 
-- macOS 13+, Universal (Apple Silicon + Intel), ~2 МБ, без сторонних библиотек.
-- Пароли MoMa хранятся в Keychain, токены — только в памяти.
+A tiny Mac app for co-owners of coffee points.<br>
+It reads card revenue from MoMa and shows what you have earned this month, always one glance away.
 
-## Собрать и запустить
+[![Latest release](https://img.shields.io/github/v/release/lightsuner/bb-tracker?label=download&color=8bc78f)](https://github.com/lightsuner/bb-tracker/releases/latest)
+![macOS 13+](https://img.shields.io/badge/macOS-13%2B-lightgrey)
+![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-lightgrey)
+
+**English** · [Русский](README.ru.md)
+
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-en-dark.png">
+  <img src="docs/images/window-en-light.png" alt="BBBar window with three coffee points and the total profit for the month">
+</picture>
+
+## Why BBBar
+
+Owning a share in a coffee point usually means opening a dashboard, adding up card sales, subtracting the threshold and multiplying by your share, every time you are curious. BBBar does that for you every five minutes and keeps the answer in the menu bar:
+
+- **One number that matters.** Your profit for the month across all points, in pastel green when you are in plus and pastel red when you are not.
+- **Every point at a glance.** A compact card per point: revenue against the threshold, today's sales and cups, machines that went silent.
+- **The whole picture when you want it.** Today, yesterday, this and last week, this and last month: revenue, cups and average sale. Plus last month by the formula, to check against the actual payout.
+- **Honest math.** `(card revenue for the month − threshold) × point coefficient × your %`. Each point has its own threshold, coefficient and share, and the app explains how to work them out.
+
+<img src="docs/images/menu-en.png" width="420" align="right" alt="BBBar menu bar panel">
+
+### Made to stay out of the way
+
+- Lives in the menu bar; appears in the Dock only while its window is open.
+- Starts at login, pauses while your Mac sleeps.
+- English and Russian, following your system language. You can switch it in Settings.
+- Revenue in other currencies (for example Czech koruna) is converted to euros at the daily ECB rate.
+- Native, about 2 MB, no third-party code.
+
+### Private by design
+
+- Your MoMa passwords stay in the macOS Keychain on your Mac.
+- The app talks only to MoMa (and to the ECB for exchange rates). No accounts, no servers of ours, no analytics.
+- If MoMa rejects a password, BBBar stops trying until you press Refresh, so your account never gets locked by repeated attempts.
+
+<br clear="right">
+
+## Install
+
+### Homebrew
 
 ```bash
-./scripts/install.sh
+brew tap lightsuner/bb-tracker https://github.com/lightsuner/bb-tracker
+brew install --cask bbbar
 ```
 
-Скрипт собирает `build/BBBar.app` (Universal, подпись «BBBar Local Signing»), закрывает запущенный BBBar, ставит приложение в `/Applications` и запускает. Только собрать, без установки: `./scripts/build-app.sh`.
+Update later with `brew upgrade --cask bbbar`.
 
-Скрипт собирает `build/BBBar.app` под обе архитектуры и подписывает его локально (ad-hoc). Работает и с Xcode, и только с Command Line Tools.
+### Download
 
-После запуска в строке меню появится чашка. При первом запуске BBBar включает автозапуск при входе в систему (выключается в настройках). Дальше: ⚙︎ → «Добавить точку». Точка сохранится только после успешного входа в MoMa.
+Get `BBBar-<version>.zip` from the [latest release](https://github.com/lightsuner/bb-tracker/releases/latest), unzip it and drag **BBBar** to **Applications**.
 
-## Тестовые данные
+### First launch
 
-Режим без логинов, с тремя точками из таблицы. Ваши настройки он не трогает:
+BBBar is not notarized by Apple yet, so macOS blocks the first launch. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to BBBar. You do this once after installing or updating.
 
-```bash
-BBBAR_MOCK=1 build/BBBar.app/Contents/MacOS/BBBar
-```
+## Getting started
 
-Нарисовать меню в PNG без клика (для проверки вёрстки):
+1. Click the cup in the menu bar, then the gear to open **Settings**.
+2. Click **Add point** and enter the MoMa login and password of the point.
+3. Set the **threshold**, the **coefficient** and **your %**. The **How to calculate?** link next to the fields explains where to find the numbers.
 
-```bash
-BBBAR_MOCK=1 BBBAR_SNAPSHOT=/tmp/menu.png .build/debug/BBBar
-```
+The point is saved after MoMa accepts the login. Add as many points as you have.
 
-## Проверки
+## iPhone
 
-```bash
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test
-```
+There is also **BB Tracker** for iPhone (iOS 17+), with a Home Screen widget that refreshes on its own. It is not in the App Store: you install it from source with Xcode and a free Apple ID. See [docs/development.md](docs/development.md#iphone).
 
-Нужен Xcode (тесты на Swift Testing). Покрыта логика из `BBBarCore`: формула и центы, шкала цвета денег, полоса порога, формат чисел, разбор виджетов (JSON из APK), курсы ЕЦБ, снимок точки с пересчётом валют, клиент MoMa на тестовом сервере (перебор входа, запоминание, обновление токена, повторы), точки и пароли (память и Keychain), обновление данных (итог, отказ во входе, последний удачный снимок, смена коэффициента).
+## FAQ
 
-## Разработка в Xcode
+**Where do the numbers come from?**
+From the same MoMa account you use in the MoMa app: card sales and machine status of each point. Cash is not included.
 
-`open Package.swift`. Схема `BBBar` запускает приложение, ⌘U — тесты.
+**macOS asks for Keychain access after an update. Is that normal?**
+Yes. BBBar is signed without an Apple Developer ID, so macOS asks once for every new version. Click **Always Allow**.
 
-## Известное
+**I don't see the cup in the menu bar.**
+macOS hides menu bar icons when there is not enough room, for example next to an app with a long menu. Switch to Finder or free up some space.
 
-- **Иконку может быть не видно.** Если в строке меню мало места (длинное меню активного приложения, например Xcode), macOS прячет часть значков. Переключитесь на Finder или освободите место в строке меню.
-- **Keychain.** Все пароли лежат одной записью и читаются один раз за запуск. Сборки подписываются локальным сертификатом «BBBar Local Signing» (связка «Вход», самоподписанный, на 10 лет). После каждой пересборки macOS один раз спрашивает доступ к паролям: у самоподписанного сертификата нет Team ID, и Keychain привязывает запись к хэшу конкретной сборки (partition `cdhash:`). Без пересборок после «Разрешать всегда» запросов нет. Убрать запросы и после пересборок можно только подписью с Team ID (сертификат Apple Development: бесплатный Apple ID в Xcode → Settings → Accounts). Удалить сертификат: «Связка ключей» → «Мои сертификаты» → BBBar Local Signing.
-- **Вход в MoMa пока не проверен на реальном сервере.** Клиент пробует до 4 вариантов (`/v1/auth/signin` с полями `username`/`userName`/`email`, затем `/v1/users/signin`) и запоминает удачный. Если вход не пройдёт, в форме точки видна каждая попытка с HTTP-кодом (без пароля).
+**Does BBBar change anything in MoMa?**
+No. It only reads data.
+
+## For developers
+
+How to build, test and contribute: [docs/development.md](docs/development.md). How the app works in detail: [docs/spec.md](docs/spec.md) (in Russian).
+
+---
+

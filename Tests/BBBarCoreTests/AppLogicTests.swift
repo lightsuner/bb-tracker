@@ -440,4 +440,25 @@ struct DashboardTests {
         #expect(dashboard.lastSnapshots.count == 2)
         #expect(server.requests(to: "/v1/auth/signin").isEmpty)
     }
+
+    @Test("Тестовый режим: BBBAR_MOCK_DAY задаёт долю месяца, без BBBAR_MOCK не действует")
+    func mockDay() {
+        typealias C = Dashboard.Configuration
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let november = calendar.date(from: DateComponents(year: 2026, month: 11, day: 5))!
+        #expect(C.mockMonthFraction(day: 15, now: november, calendar: calendar) == 0.5)
+        #expect(C.mockMonthFraction(day: 30, now: november, calendar: calendar) == 1)
+        #expect(C.mockMonthFraction(day: 31, now: november, calendar: calendar) == nil)
+        #expect(C.mockMonthFraction(day: 0, now: november, calendar: calendar) == nil)
+        #expect(C.fromEnvironment(["BBBAR_MOCK": "1", "BBBAR_MOCK_DAY": "1"]).mockMonthFraction != nil)
+        #expect(C.fromEnvironment(["BBBAR_MOCK_DAY": "1"]).mockMonthFraction == nil)
+        #expect(C.fromEnvironment(["BBBAR_MOCK": "1", "BBBAR_MOCK_DAY": "x"]).mockMonthFraction == nil)
+
+        let point = CoffeePoint(name: "A", username: "a", sharePercent: 10)
+        let half = MockData.dashboard(for: point, monthFraction: 0.5).sales.byCurrency["EUR"]?[.thisMonth]?.amount ?? 0
+        let full = MockData.dashboard(for: point, monthFraction: 1).sales.byCurrency["EUR"]?[.thisMonth]?.amount ?? 0
+        #expect(full > 0)
+        #expect(abs(half * 2 - full) < 0.001)
+    }
 }

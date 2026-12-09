@@ -17,6 +17,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тест
 ./scripts/install-ios.sh         # сборка и установка на подключённый iPhone (нужен Apple ID в Xcode → Settings → Accounts)
 ./scripts/build-app.sh           # build/BBBar.app: Universal, подпись «BBBar Local Signing»
 ./scripts/install.sh             # сборка + установка в /Applications + запуск (рабочая копия пользователя)
+./scripts/screenshots.sh         # картинки для README в docs/images (тестовые данные, нужна «Запись экрана»)
 ```
 
 Рабочая копия пользователя — `/Applications/BBBar.app`, автозапуск указывает на неё. Обновлять её через `./scripts/install.sh`, а не запускать `build/BBBar.app` параллельно.
@@ -29,6 +30,7 @@ BBBAR_MOCK=1 BBBAR_SNAPSHOT=/tmp/menu.png .build/debug/BBBar                    
 BBBAR_MOCK=1 BBBAR_SNAPSHOT_VIEW=main BBBAR_SNAPSHOT=/tmp/main.png .build/debug/BBBar  # окно приложения в PNG
 BBBAR_MOCK=1 BBBAR_OPEN_WINDOW=main build/BBBar.app/Contents/MacOS/BBBar             # открыть окно при запуске
 BBBAR_MOCK=1 BBBAR_LANGUAGE=en BBBAR_SNAPSHOT=/tmp/menu-en.png .build/debug/BBBar     # язык en|ru (только тестовые режимы)
+BBBAR_MOCK=1 BBBAR_MOCK_DAY=31 BBBAR_SNAPSHOT=/tmp/menu.png .build/debug/BBBar       # тестовые данные на заданный день месяца
 ```
 
 Нагрузочная проверка (утечки, память, скорость) на локальном тестовом сервере MoMa, без Keychain и настоящих логинов:
@@ -51,12 +53,15 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 | `Tests/BBBarCoreTests` | Тесты логики + JSON виджетов из APK (`Fixtures/`) |
 | `iOS/` | Приложение для iPhone: `BBBar.xcodeproj` (цель `BBBarPhone`, общая схема, папки синхронизируются с диском — новые файлы подхватываются сами), `BBBar/` (экраны), `BBBarPhoneTests/` (Keychain внутри приложения), `BBBarPhoneUITests/` (UI-тесты в тестовом режиме) |
 | `Tests/BBBarUITests` | Тесты общего интерфейса: цвета, формат сумм, отрисовка карточки |
-| `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift` |
-| `docs/` | Спецификации |
+| `scripts/` | `build-app.sh` (сборка, иконка, подпись), `make-icon.swift`, `screenshots.sh` + `screenshot-tools.swift` (картинки для README) |
+| `docs/` | Спецификации; `development.md` — сборка, проверки, релизы; `images/` — картинки для README |
+| `README.md`, `README.ru.md` | Страница продукта для пользователей: английская (основная) и русская |
+| `.github/workflows/release.yml` | Релиз по тегу `v*`: сборка, zip в GitHub Releases, обновление cask |
+| `Casks/bbbar.rb` | Cask Homebrew (репозиторий — tap): версию и `sha256` обновляет workflow релиза |
 
 ## Правила
 
-- **Язык.** Комментарии и документация — на русском. Интерфейс — английский и русский (по умолчанию язык системы, запасной — английский; выбор в настройках, `LanguageSettings`). Любой текст интерфейса — только через каталоги `Strings.swift` своего модуля (`L.tr(en:ru:)`, для ошибок — `Phrase`), с обоими переводами; строки с кириллицей в другом коде ломают тест. Вид с текстами объявляет `@Environment(\.appLanguage)`, иначе не перерисуется при смене языка. Хранимые тексты (ошибки, отказ во входе) — как `Phrase`/`UserError`, не готовой строкой.
+- **Язык.** Комментарии и документация — на русском. Исключение — `README.md` (на английском, о продукте, без технических деталей); `README.ru.md` — его русская копия, менять оба вместе. Интерфейс — английский и русский (по умолчанию язык системы, запасной — английский; выбор в настройках, `LanguageSettings`). Любой текст интерфейса — только через каталоги `Strings.swift` своего модуля (`L.tr(en:ru:)`, для ошибок — `Phrase`), с обоими переводами; строки с кириллицей в другом коде ломают тест. Вид с текстами объявляет `@Environment(\.appLanguage)`, иначе не перерисуется при смене языка. Хранимые тексты (ошибки, отказ во входе) — как `Phrase`/`UserError`, не готовой строкой.
 - **Без зависимостей.** Только системные фреймворки.
 - **Формула** живёт в `BBBarCore/ProfitFormula.swift`: `(выручка за месяц − порог) × коэффициент × ваш %`, полный месячный порог, без прогноза и без деления порога по дням. Коэффициент — у каждой точки свой (`CoffeePoint.coefficient`, поле в форме точки), по умолчанию 0,56 (`ProfitFormula.defaultProfitPerEuro`); общего коэффициента нет. Меняете формулу — обновите `docs/spec.md`, `docs/profit-model.md` и проверки.
 - **Без предустановок.** В коде нет данных конкретных точек (названий, порогов, долей). Единственное значение по умолчанию — порог 10.600 для новой точки.
@@ -89,4 +94,5 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 - Работать и коммитить в текущей ветке (`main`), новых веток не создавать без просьбы.
 - Коммитить и пушить только по просьбе пользователя.
 - `build/` и `.build/` не коммитить.
+- **Релизы** — только тегом `vX.Y.Z` (собирает `.github/workflows/release.yml`), версию и `sha256` в `Casks/bbbar.rb` руками не менять. Репозиторий в формате SHA-256, поэтому workflow клонирует его обычным `git` (`gh auth setup-git`), а не `actions/checkout`: его поддержка SHA-256 не проверена. Коммиты workflow — от имени владельца, как и все остальные.
 - Не добавлять в коммиты и PR строки `Co-Authored-By` и другие подписи ИИ-агентов (Claude, Codex и т. п.). Автор коммитов — владелец репозитория.

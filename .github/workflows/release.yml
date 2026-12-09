@@ -1,0 +1,62 @@
+# Релиз по тегу v*: собирает BBBar.app, публикует zip в GitHub Releases и обновляет cask Homebrew в main.
+# Репозиторий в формате SHA-256: клонируем обычным git (через gh auth setup-git) — так формат определяется сам;
+# поддержка SHA-256 в actions/checkout не проверена.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check out the tag
+        run: |
+          gh auth setup-git
+          git clone --depth 1 --branch "$TAG" "https://github.com/$GITHUB_REPOSITORY.git" src
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Build BBBar.app
+        working-directory: src
+        run: |
+          swift --version
+          ./scripts/build-app.sh
+          codesign --verify --deep --strict build/BBBar.app
+
+      - name: Package
+        working-directory: src
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent build/BBBar.app "BBBar-$VERSION.zip"
+          echo "SHA256=$(shasum -a 256 "BBBar-$VERSION.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        working-directory: src
+        run: |
+          gh release create "$TAG" "BBBar-$VERSION.zip" \
+            --repo "$GITHUB_REPOSITORY" --title "BBBar $VERSION" --generate-notes --verify-tag
+
+      - name: Update the Homebrew cask
+        run: |
+          git clone --depth 1 --branch main "https://github.com/$GITHUB_REPOSITORY.git" tap
+          cd tap
+          sed -i '' -E \
+            -e "s/^  version \".*\"$/  version \"$VERSION\"/" \
+            -e "s/^  sha256 .*$/  sha256 \"$SHA256\"/" \
+            Casks/bbbar.rb
+          git diff --exit-code --quiet && { echo "Cask already up to date"; exit 0; }
+          # Автор коммитов в репозитории — владелец (см. AGENTS.md, раздел Git).
+          git config user.name "lightsuner"
+          git config user.email "3854165+lightsuner@users.noreply.github.com"
+          git commit -am "Update Homebrew cask to $VERSION"
+          git push origin main
