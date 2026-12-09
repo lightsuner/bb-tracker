@@ -6,6 +6,8 @@ import SwiftUI
 public struct ErrorMessageView: View {
     let error: UserError
     let compact: Bool
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     public init(_ error: UserError, compact: Bool = false) {
         self.error = error
@@ -30,7 +32,7 @@ public struct ErrorMessageView: View {
                 .foregroundStyle(Palette.negativeText)
                 .accessibilityIdentifier("errorMessage")
                 if let details = error.details, !details.isEmpty {
-                    DisclosureGroup("Подробнее") {
+                    DisclosureGroup(L.details) {
                         Text(details)
                             .font(.caption2.monospaced())
                             .foregroundStyle(.secondary)

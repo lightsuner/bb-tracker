@@ -1,13 +1,14 @@
 import XCTest
 
 /// UI-тесты в тестовом режиме (BBBAR_MOCK=1): без сети, Keychain и настоящих логинов.
+/// Язык — русский (BBBAR_LANGUAGE), чтобы тексты не зависели от языка симулятора.
 final class BBBarPhoneUITests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchEnvironment = ["BBBAR_MOCK": "1", "BBBAR_MOCK_COUNT": "3"]
+        app.launchEnvironment = ["BBBAR_MOCK": "1", "BBBAR_MOCK_COUNT": "3", "BBBAR_LANGUAGE": "ru"]
         app.launch()
     }
 
@@ -22,6 +23,34 @@ final class BBBarPhoneUITests: XCTestCase {
         app.buttons.matching(identifier: "pointCard").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Этот месяц"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Прошлый месяц"].exists)
+    }
+
+    /// Язык переключается сразу, а открытые настройки не закрываются.
+    func testSwitchLanguageInSettings() {
+        app.terminate()
+        app.launchEnvironment = ["BBBAR_MOCK": "1", "BBBAR_MOCK_COUNT": "3"]   // без BBBAR_LANGUAGE: выбор из настроек
+        app.launch()
+        app.buttons["settingsButton"].tap()
+        let picker = app.buttons["languagePicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+
+        picker.tap()
+        app.buttons["English"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5))      // лист настроек остался открыт
+        XCTAssertTrue(app.staticTexts["Coffee points"].exists || app.staticTexts["COFFEE POINTS"].exists)
+
+        picker.tap()
+        app.buttons["Русский"].tap()
+        XCTAssertTrue(app.buttons["Готово"].waitForExistence(timeout: 5))
+        app.buttons["doneButton"].tap()
+        XCTAssertTrue(app.buttons["settingsButton"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["settingsButton"].label, "Настройки")
+
+        // Вернуть «как в системе», чтобы не влиять на другие запуски.
+        app.buttons["settingsButton"].tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 5))
+        picker.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "System", "Как в системе")).firstMatch.tap()
     }
 
     func testAddAndDeletePoint() {
@@ -73,7 +102,7 @@ final class BBBarPhoneUITests: XCTestCase {
     /// Сервер недоступен (закрытый порт): на карточке понятная ошибка, на экране точки — «Подробнее».
     func testReadableErrorWhenServerUnreachable() {
         app.terminate()
-        app.launchEnvironment = ["BBBAR_BASE_URL": "http://127.0.0.1:9", "BBBAR_MOCK_COUNT": "1"]
+        app.launchEnvironment = ["BBBAR_BASE_URL": "http://127.0.0.1:9", "BBBAR_MOCK_COUNT": "1", "BBBAR_LANGUAGE": "ru"]
         app.launch()
         let error = app.staticTexts.matching(identifier: "errorMessage").firstMatch
         XCTAssertTrue(error.waitForExistence(timeout: 20))

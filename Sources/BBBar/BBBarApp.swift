@@ -10,6 +10,7 @@ struct BBBarApp: App {
     @StateObject private var store: PointStore
     @StateObject private var dashboard: Dashboard
     @StateObject private var launchAtLogin = LaunchAtLogin()
+    @StateObject private var language: LanguageSettings
 
     init() {
         // Не восстанавливать окно настроек при следующем запуске.
@@ -22,8 +23,13 @@ struct BBBarApp: App {
         // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
         // Обычный запуск: настройки со старого bundle id (`com.bestbarista.bbbar`) переносятся один раз.
         if !isMock && !fakeServer { SettingsMigration.migrateStandard() }
+        let configuration = Dashboard.Configuration.fromEnvironment()
+        // Язык — до первого текста (и до имён тестовых точек). В тестовых режимах выбор — в их отдельных настройках.
+        let language = LanguageSettings(defaults: isMock || fakeServer ? PointStore.demoDefaults : .standard,
+                                        forced: configuration.language)
+        _language = StateObject(wrappedValue: language)
         let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
-        let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
+        let dashboard = Dashboard(store: store, isMock: isMock, configuration: configuration)
         _store = StateObject(wrappedValue: store)
         _dashboard = StateObject(wrappedValue: dashboard)
         Self.sleepObserver = SleepObserver(dashboard: dashboard)
@@ -44,6 +50,7 @@ struct BBBarApp: App {
             MenuContentView()
                 .environmentObject(store)
                 .environmentObject(dashboard)
+                .appLanguage(language)
         } label: {
             MenuBarLabel(dashboard: dashboard)
                 .task {
@@ -56,14 +63,16 @@ struct BBBarApp: App {
             MainWindowView()
                 .environmentObject(store)
                 .environmentObject(dashboard)
+                .appLanguage(language)
         }
         .defaultSize(MainWindowView.defaultSize)
 
-        Window("Настройки BBBar", id: SettingsView.windowID) {
+        Window(Text(L.settingsWindowTitle), id: SettingsView.windowID) {
             SettingsView()
                 .environmentObject(store)
                 .environmentObject(dashboard)
                 .environmentObject(launchAtLogin)
+                .appLanguage(language)
         }
         .windowResizability(.contentSize)
     }

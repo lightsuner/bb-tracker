@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Языки интерфейса (тексты — в коде, BBBarCore/Localization.swift). -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ru</string>
+	</array>
 	<!-- Фоновое обновление: BackgroundRefresh.taskIdentifier в BBBarCore. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

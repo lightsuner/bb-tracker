@@ -4,8 +4,8 @@ import Testing
 
 @Suite("Формула прибыли")
 struct ProfitFormulaTests {
-    @Test("Примеры при пороге 10 600, доле 8% и коэффициенте по умолчанию 0,55", arguments: [
-        (14_000.0, 149.6), (8_000.0, -114.4), (0.0, -466.4), (10_600.0, 0.0),
+    @Test("Примеры при пороге 10 600, доле 8% и коэффициенте по умолчанию 0,56", arguments: [
+        (14_000.0, 152.32), (8_000.0, -116.48), (0.0, -474.88), (10_600.0, 0.0),
     ])
     func shareExamples(revenue: Double, expectedShare: Double) {
         let profit = ProfitFormula.pointProfit(revenue: revenue, threshold: 10_600)
@@ -17,16 +17,16 @@ struct ProfitFormulaTests {
         let points: [(revenue: Double, threshold: Double, share: Double)] = [
             (32_339, 10_600, 8), (28_353, 9_500, 8), (22_160, 10_350, 2),
         ]
-        let with055 = points.reduce(0) { $0 + ProfitEstimator.estimate(revenueThisMonth: $1.revenue, threshold: $1.threshold, sharePercent: $1.share).share }
+        let with055 = points.reduce(0) { $0 + ProfitEstimator.estimate(revenueThisMonth: $1.revenue, threshold: $1.threshold, sharePercent: $1.share, coefficient: 0.55).share }
         let with052 = points.reduce(0) { $0 + ProfitEstimator.estimate(revenueThisMonth: $1.revenue, threshold: $1.threshold, sharePercent: $1.share, coefficient: 0.52).share }
         #expect(near(with055, 1_915.95, 0.5))
         #expect(near(with052, 1_811.45, 0.5))
     }
 
-    @Test("Коэффициент по умолчанию 0,55, допустимо 0,01–1")
+    @Test("Коэффициент по умолчанию 0,56, допустимо 0,01–1")
     func defaults() {
-        #expect(ProfitFormula.defaultProfitPerEuro == 0.55)
-        #expect(ProfitFormula.coefficientRange.contains(0.55))
+        #expect(ProfitFormula.defaultProfitPerEuro == 0.56)
+        #expect(ProfitFormula.coefficientRange.contains(0.565))
         #expect(!ProfitFormula.coefficientRange.contains(0))
     }
 
@@ -34,11 +34,11 @@ struct ProfitFormulaTests {
     func fullThreshold() {
         let below = ProfitEstimator.estimate(revenueThisMonth: 6_000, threshold: 10_600, sharePercent: 8)
         #expect(!below.isAboveThreshold)
-        #expect(below.share == -202.4)
+        #expect(below.share == -206.08)
         let above = ProfitEstimator.estimate(revenueThisMonth: 12_000, threshold: 10_600, sharePercent: 8)
         #expect(above.isAboveThreshold)
-        #expect(above.pointProfit == 770)
-        #expect(above.share == 61.6)
+        #expect(above.pointProfit == 784)
+        #expect(above.share == 62.72)
     }
 
     @Test("Свой коэффициент")
@@ -51,8 +51,8 @@ struct ProfitFormulaTests {
     @Test("Прибыль и доля точки округляются до центов")
     func cents() {
         let e = ProfitEstimator.estimate(revenueThisMonth: 12_634.37, threshold: 10_600, sharePercent: 10)
-        #expect(e.pointProfit == 1_118.9)
-        #expect(e.share == 111.89)
+        #expect(e.pointProfit == 1_139.25)
+        #expect(e.share == 113.93)
         #expect(ProfitFormula.cents(2.345) == 2.35 || ProfitFormula.cents(2.345) == 2.34)
         #expect(ProfitFormula.cents(-147.051) == -147.05)
     }
@@ -139,7 +139,7 @@ struct FormatsTests {
     func poland() {
         #expect(pl.eur(12_345.4) == "12\(nbsp)345\(nbsp)€")
         #expect(pl.eurCents(2.6) == "2,60\(nbsp)€")
-        #expect(pl.decimal2(0.52) == "0,52")
+        #expect(pl.coefficient(0.52) == "0,52")
         #expect(pl.integer(1_200) == "1\(nbsp)200")
         #expect(pl.percent(8) == "8%")
     }
@@ -163,6 +163,49 @@ struct FormatsTests {
     func unitedStates() {
         let us = Formats(locale: Locale(identifier: "en_US"))
         #expect(us.eur(12_345) == "€12,345")
-        #expect(us.decimal2(0.52) == "0.52")
+        #expect(us.coefficient(0.52) == "0.52")
+    }
+}
+
+@Suite("Ввод чисел в формах")
+struct DecimalInputTests {
+    @Test("Разбор: запятая и точка, пробелы между тысячами", arguments: [
+        ("12 300", 12_300.0), ("12\u{00A0}300", 12_300), ("0,565", 0.565), ("0.56", 0.56), ("8", 8), ("10100,5", 10_100.5),
+    ])
+    func parse(text: String, value: Double) {
+        #expect(DecimalInput.parse(text) == value)
+    }
+
+    @Test("Пустое и мусор → nil")
+    func invalid() {
+        #expect(DecimalInput.parse("") == nil)
+        #expect(DecimalInput.parse("abc") == nil)
+        #expect(DecimalInput.parse("1,2,3") == nil)
+        #expect(DecimalInput.parse("nan") == nil)
+    }
+
+    @Test("Показ: без разделителя тысяч, дробь по региону, до 3 знаков")
+    func format() {
+        let pl = Locale(identifier: "en_US@rg=plzzzz")
+        #expect(DecimalInput.format(12_300, locale: pl) == "12300")
+        #expect(DecimalInput.format(0.565, locale: pl) == "0,565")
+        #expect(DecimalInput.format(0.55, locale: pl) == "0,55")
+        #expect(DecimalInput.format(nil, locale: pl) == "")
+        #expect(DecimalInput.format(0.565, locale: Locale(identifier: "en_US")) == "0.565")
+    }
+
+    @Test("Коэффициент в списке точек: до трёх знаков, не меньше двух")
+    func coefficientDisplay() {
+        let pl = Formats(locale: Locale(identifier: "en_US@rg=plzzzz"))
+        #expect(pl.coefficient(0.565) == "0,565")
+        #expect(pl.coefficient(0.56) == "0,56")
+        #expect(pl.coefficient(0.5) == "0,50")
+    }
+
+    @Test("Показанное число разбирается обратно в то же значение")
+    func roundTrip() {
+        for value in [12_300.0, 9_450, 0.565, 0.56, 2, 8.5] {
+            #expect(DecimalInput.parse(DecimalInput.format(value)) == value)
+        }
     }
 }

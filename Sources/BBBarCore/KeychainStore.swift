@@ -19,7 +19,7 @@ public enum KeychainStore {
         public var errorDescription: String? {
             switch self {
             case .unexpectedStatus(let status):
-                let message = SecCopyErrorMessageString(status, nil) as String? ?? "код \(status)"
+                let message = SecCopyErrorMessageString(status, nil) as String? ?? L.keychainCode(status)
                 return "Keychain: \(message)"
             }
         }

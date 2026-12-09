@@ -1,25 +1,52 @@
 import Foundation
 import Security
 
-/// Ошибка для человека: что случилось и что делать — по-русски, без кодов и путей.
-/// Технические подробности (`details`) — под «Подробнее», для разбора проблемы.
+/// Ошибка для человека: что случилось и что делать — без кодов и путей.
+/// Текст хранится на всех языках (`Phrase`) и показывается на текущем: после смены языка
+/// уже показанные ошибки тоже переводятся. Технические подробности (`details`) — под «Подробнее».
 public struct UserError: Error, Equatable, Sendable {
-    /// Что случилось и что делать.
-    public var message: String
+    /// Что случилось и что делать — на всех языках.
+    public var phrase: Phrase
     /// Технические подробности: коды, адреса, ответ сервера. Без паролей.
     public var details: String?
 
-    public init(message: String, details: String? = nil) {
-        self.message = message
+    /// Текст на текущем языке интерфейса.
+    public var message: String { phrase() }
+
+    public func message(in language: AppLanguage) -> String { phrase(language) }
+
+    public init(_ phrase: Phrase, details: String? = nil) {
+        self.phrase = phrase
         self.details = details
     }
 
+    /// Готовый текст, одинаковый на всех языках (например, из системы).
+    public init(message: String, details: String? = nil) {
+        self.init(Phrase(verbatim: message), details: details)
+    }
+
     /// Нет пароля точки в Keychain.
-    public static let noPassword = UserError(message: "Нет пароля для этой точки. Введите его в настройках точки.")
+    public static let noPassword = UserError(L.Errors.noPassword)
 
     /// Отказ во входе, сохранённый с прошлых попыток: автообновление точки остановлено.
-    public static func signInBlocked(_ message: String) -> UserError {
-        UserError(message: message + " Автообновление этой точки остановлено, чтобы MoMa не заблокировал аккаунт: исправьте пароль в настройках или обновите вручную.")
+    public static func signInBlocked(_ reason: UserError) -> UserError {
+        UserError(reason.phrase + L.Errors.autoRefreshStopped)
+    }
+
+    // MARK: - Отказ во входе между запусками
+
+    /// Для `PointStore.setRejected`: текст на всех языках одной строкой (JSON).
+    public var storedText: String {
+        (try? JSONEncoder().encode(phrase)).flatMap { String(data: $0, encoding: .utf8) } ?? message
+    }
+
+    /// Обратно из `PointStore.rejectedSignIn`. Записи прежних версий — простой текст — показываются как есть.
+    public init(storedText: String) {
+        if let data = storedText.data(using: .utf8), let phrase = try? JSONDecoder().decode(Phrase.self, from: data) {
+            self.init(phrase)
+        } else {
+            self.init(message: storedText)
+        }
     }
 
     /// Запрос отменён (обновление прервали), а не сломался: такое не показываем как ошибку.
@@ -47,7 +74,7 @@ public struct UserError: Error, Equatable, Sendable {
             if ns.domain == NSURLErrorDomain {
                 self = Self.describe(URLError(URLError.Code(rawValue: ns.code)))
             } else {
-                self = UserError(message: "Что-то пошло не так: \(error.localizedDescription)", details: "\(ns.domain) \(ns.code)")
+                self = UserError(L.Errors.unknown(error.localizedDescription), details: "\(ns.domain) \(ns.code)")
             }
         }
     }
@@ -59,26 +86,26 @@ public struct UserError: Error, Equatable, Sendable {
         switch error {
         case .signInFailed(let status, _):
             if status == 429 {
-                return UserError(message: "MoMa временно не пускает: слишком много попыток входа. Подождите и попробуйте позже.", details: details)
+                return UserError(L.Errors.tooManySignIns, details: details)
             }
-            return UserError(message: "MoMa не принял логин или пароль. Проверьте их в настройках точки.", details: details)
+            return UserError(L.Errors.wrongCredentials, details: details)
         case .noToken:
-            return UserError(message: "MoMa ответил на вход, но не выдал доступ. Попробуйте позже.", details: details)
+            return UserError(L.Errors.noToken, details: details)
         case .http(_, let status, _):
             switch status {
             case 401, 403:
-                return UserError(message: "MoMa не дал доступ к данным этой точки. Проверьте, что у аккаунта есть доступ к дашборду.", details: details)
+                return UserError(L.Errors.noAccess, details: details)
             case 404:
-                return UserError(message: "MoMa не нашёл данные: возможно, сервис изменился. Обновите BBBar или сообщите разработчику.", details: details)
+                return UserError(L.Errors.notFound, details: details)
             case 429:
-                return UserError(message: "MoMa просит подождать: слишком много запросов. Данные обновятся позже сами.", details: details)
+                return UserError(L.Errors.rateLimited, details: details)
             case 500...599:
-                return UserError(message: "Сервер MoMa сейчас не работает (ошибка \(status)). Данные обновятся сами, когда он заработает.", details: details)
+                return UserError(L.Errors.serverDown(status), details: details)
             default:
-                return UserError(message: "MoMa ответил ошибкой \(status). Попробуйте обновить позже.", details: details)
+                return UserError(L.Errors.httpError(status), details: details)
             }
         case .badResponse:
-            return UserError(message: "MoMa прислал данные в непонятном виде. Попробуйте позже; если повторяется — сообщите разработчику.", details: details)
+            return UserError(L.Errors.badResponse, details: details)
         }
     }
 
@@ -87,13 +114,9 @@ public struct UserError: Error, Equatable, Sendable {
     private static func describe(_ error: RatesError) -> UserError {
         switch error {
         case .missing(let currency, false):
-            return UserError(
-                message: "Часть выручки в \(currency), а курсы ЕЦБ не загрузились — сумму в евро не посчитать. Попробуйте обновить позже.",
-                details: "ecb.europa.eu недоступен")
+            return UserError(L.Errors.ratesNotLoaded(currency), details: L.ecbUnavailable)
         case .missing(let currency, true):
-            return UserError(
-                message: "В курсах ЕЦБ нет валюты \(currency) — эту выручку не перевести в евро.",
-                details: "Нет курса \(currency) в eurofxref-daily.xml")
+            return UserError(L.Errors.noRate(currency), details: L.ecbNoRate(currency))
         }
     }
 
@@ -102,14 +125,14 @@ public struct UserError: Error, Equatable, Sendable {
     private static func describe(_ error: KeychainStore.KeychainError) -> UserError {
         switch error {
         case .unexpectedStatus(let status):
-            let details = "Keychain: \(SecCopyErrorMessageString(status, nil) as String? ?? "код") (\(status))"
+            let details = "Keychain: \(SecCopyErrorMessageString(status, nil) as String? ?? L.keychainCodeWord) (\(status))"
             switch status {
             case errSecUserCanceled, errSecAuthFailed, errSecInteractionNotAllowed:
-                return UserError(message: "Нет доступа к паролям в Keychain. Разрешите доступ BBBar (лучше «Разрешать всегда») и обновите.", details: details)
+                return UserError(L.Errors.keychainDenied, details: details)
             case errSecMissingEntitlement:
-                return UserError(message: "У этой сборки BBBar нет права на Keychain. Переустановите приложение.", details: details)
+                return UserError(L.Errors.keychainEntitlement, details: details)
             default:
-                return UserError(message: "Не удалось прочитать или сохранить пароль в Keychain.", details: details)
+                return UserError(L.Errors.keychainFailed, details: details)
             }
         }
     }
@@ -120,18 +143,18 @@ public struct UserError: Error, Equatable, Sendable {
         let details = "URLError \(error.code.rawValue)\(error.failingURL.map { " — \($0.host ?? "")" } ?? "")"
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
-            return UserError(message: "Нет подключения к интернету. Данные обновятся, когда сеть появится.", details: details)
+            return UserError(L.Errors.offline, details: details)
         case .timedOut:
-            return UserError(message: "MoMa не ответил вовремя. Проверьте интернет; данные обновятся позже сами.", details: details)
+            return UserError(L.Errors.timedOut, details: details)
         case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost:
-            return UserError(message: "Не удаётся связаться с сервером. Проверьте интернет или VPN.", details: details)
+            return UserError(L.Errors.cannotConnect, details: details)
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
              .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected:
-            return UserError(message: "Не удалось установить защищённое соединение. Проверьте дату и время на устройстве и сеть (публичный Wi-Fi, VPN).", details: details)
+            return UserError(L.Errors.insecure, details: details)
         case .cancelled:
-            return UserError(message: "Запрос отменён.", details: details)
+            return UserError(L.Errors.cancelled, details: details)
         default:
-            return UserError(message: "Ошибка сети. Проверьте интернет и попробуйте обновить.", details: details)
+            return UserError(L.Errors.network, details: details)
         }
     }
 }

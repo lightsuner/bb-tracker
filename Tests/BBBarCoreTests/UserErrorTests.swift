@@ -3,13 +3,17 @@ import Security
 import Testing
 @testable import BBBarCore
 
-@Suite("Понятные ошибки")
+@Suite("Понятные ошибки", .language(.ru))
 struct UserErrorTests {
-    /// Текст для человека: по-русски, без кодов HTTP, путей и английских слов из API.
+    /// Текст для человека: без кодов HTTP, путей и слов из API; по-русски — с кириллицей,
+    /// по-английски — без неё.
     func isHuman(_ e: UserError) -> Bool {
         let banned = ["HTTP", "/v1/", "URLError", "NSURL", "Keychain:", "{", "errSec", "widget", "null"]
-        return !e.message.isEmpty && banned.allSatisfy { !e.message.contains($0) }
-            && e.message.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil
+        let ru = e.message(in: .ru), en = e.message(in: .en)
+        return [ru, en].allSatisfy { text in !text.isEmpty && banned.allSatisfy { !text.contains($0) } }
+            && ru.range(of: "[А-Яа-яЁё]", options: .regularExpression) != nil
+            && en.range(of: "[А-Яа-яЁё]", options: .regularExpression) == nil
+            && ru != en
     }
 
     @Test("Неверный логин или пароль; 429 — подождать", arguments: [(401, "логин или пароль"), (403, "логин или пароль"), (429, "Подождите")])
@@ -70,11 +74,34 @@ struct UserErrorTests {
     @Test("Готовые тексты и неизвестная ошибка")
     func fixed() {
         #expect(isHuman(.noPassword))
-        #expect(isHuman(.signInBlocked("MoMa не принял логин или пароль.")))
+        #expect(isHuman(.signInBlocked(UserError(L.Errors.wrongCredentials))))
         #expect(UserError(UserError.noPassword) == .noPassword)
         struct Strange: LocalizedError { var errorDescription: String? { "сломалось" } }
         let e = UserError(Strange())
         #expect(e.message.contains("сломалось"))
+    }
+
+    @Test("Текст показывается на текущем языке и переводится после смены языка")
+    func followsLanguage() {
+        let e = UserError(URLError(.notConnectedToInternet))
+        #expect(e.message.contains("интернет"))
+        Localization.$override.withValue(.en) {
+            #expect(e.message.contains("internet"))
+        }
+    }
+
+    @Test("Отказ во входе между запусками: на всех языках; прежние записи — как есть")
+    func storedRejection() {
+        let e = UserError(MoMaError.signInFailed(status: 401, detail: "x"))
+        let restored = UserError(storedText: e.storedText)
+        #expect(restored.phrase == e.phrase)
+        #expect(restored.details == nil)
+        #expect(restored.message(in: .en).contains("login or password"))
+        let legacy = UserError(storedText: "Неверный пароль")
+        #expect(legacy.message(in: .ru) == "Неверный пароль" && legacy.message(in: .en) == "Неверный пароль")
+        let blocked = UserError.signInBlocked(restored)
+        #expect(blocked.message(in: .en).contains("Auto-refresh"))
+        #expect(blocked.message(in: .ru).contains("Автообновление"))
     }
 
     @Test("Пароль не попадает в текст ошибки входа")

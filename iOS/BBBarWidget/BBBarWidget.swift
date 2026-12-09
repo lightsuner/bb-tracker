@@ -8,6 +8,10 @@ import WidgetKit
 /// перезагружает виджет после каждого своего обновления (`SharedSummaryStore`, общая запись Keychain).
 @main
 struct BBBarWidgets: WidgetBundle {
+    init() {
+        WidgetLanguage.apply()
+    }
+
     var body: some Widget {
         SummaryWidget()
     }
@@ -20,15 +24,18 @@ struct SummaryEntry: TimelineEntry {
 
 struct SummaryProvider: TimelineProvider {
     func placeholder(in context: Context) -> SummaryEntry {
-        SummaryEntry(date: Date(), summary: .example)
+        WidgetLanguage.apply()
+        return SummaryEntry(date: Date(), summary: .example)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SummaryEntry) -> Void) {
+        WidgetLanguage.apply()
         let saved = SharedSummaryStore.shared()?.load()
         completion(SummaryEntry(date: Date(), summary: saved ?? (context.isPreview ? .example : nil)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SummaryEntry>) -> Void) {
+        WidgetLanguage.apply()
         Task { @MainActor in
             let summary = await WidgetUpdater.update()
             let now = Date()
@@ -47,8 +54,8 @@ struct SummaryWidget: Widget {
             SummaryWidgetEntryView(entry: entry)
                 .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName("Ваша прибыль")
-        .description("Прибыль за текущий месяц по всем точкам. Обновляется сам примерно раз в 30 минут.")
+        .configurationDisplayName(L.Widget.name)
+        .description(L.Widget.description)
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

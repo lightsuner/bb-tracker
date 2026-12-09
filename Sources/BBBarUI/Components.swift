@@ -8,6 +8,8 @@ public struct ThresholdBar: View {
     let revenue: Double
     let threshold: Double
     var height: CGFloat = 4
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     public init(revenue: Double, threshold: Double, height: CGFloat = 4) {
         self.revenue = revenue
@@ -39,13 +41,15 @@ public struct ThresholdBar: View {
             .frame(height: markerHeight)
         }
         .frame(height: markerHeight)
-        .accessibilityLabel("Выручка \(Money.eur(revenue)) из порога \(Money.eur(threshold))")
+        .accessibilityLabel(L.revenueOfThreshold(Money.eur(revenue), Money.eur(threshold)))
     }
 }
 
 /// Индикатор входа в MoMa: зелёный — вход прошёл, красный — отклонён, серый — нет данных для входа или ещё не проверяли.
 public struct AuthDot: View {
     let status: AuthStatus
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     public init(status: AuthStatus) { self.status = status }
 
@@ -67,23 +71,15 @@ public struct AuthDot: View {
 
     private var help: String {
         switch status {
-        case .ok: return "Вход в MoMa прошёл"
-        case .rejected(let message): return message
-        case .noCredentials: return "Нет логина или пароля"
-        case .unknown: return "Вход ещё не проверялся"
+        case .ok: return L.authOK
+        case .rejected(let error): return error.message
+        case .noCredentials: return L.authNoCredentials
+        case .unknown: return L.authUnknown
         }
     }
 }
 
 extension SalesPeriod {
-    public var title: String {
-        switch self {
-        case .today: return "Сегодня"
-        case .yesterday: return "Вчера"
-        case .thisWeek: return "Эта неделя"
-        case .lastWeek: return "Прошлая неделя"
-        case .thisMonth: return "Этот месяц"
-        case .lastMonth: return "Прошлый месяц"
-        }
-    }
+    /// Подпись периода на текущем языке.
+    public var title: String { L.period(self) }
 }

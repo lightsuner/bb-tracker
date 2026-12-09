@@ -37,7 +37,7 @@ final class LaunchAtLogin: ObservableObject {
             lastError = nil
         } catch {
             lastError = UserError(
-                message: enabled ? "Не удалось включить автозапуск: \(error.localizedDescription)" : "Не удалось выключить автозапуск: \(error.localizedDescription)",
+                L.launchAtLoginFailed(enabling: enabled, error.localizedDescription),
                 details: "\((error as NSError).domain) \((error as NSError).code)")
         }
         refresh()

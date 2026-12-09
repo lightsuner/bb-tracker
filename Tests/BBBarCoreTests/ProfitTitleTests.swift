@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import BBBarCore
 
-@Suite("Заголовок итога")
+@Suite("Заголовок итога", .language(.ru))
 struct ProfitTitleTests {
     var calendar: Calendar {
         var c = Calendar(identifier: .gregorian)
@@ -25,6 +25,12 @@ struct ProfitTitleTests {
     ]))
     func months(month: Int, name: String) {
         #expect(ProfitTitle.month(of: date(2027, month, 15), calendar: calendar) == "\(name) 2027")
+    }
+
+    @Test("По-английски: «Your profit for November 2026»")
+    func english() {
+        #expect(ProfitTitle.text(for: date(2026, 11, 30), calendar: calendar, language: .en) == "Your profit for November 2026")
+        #expect(ProfitTitle.month(of: date(2027, 1, 15), calendar: calendar, language: .en) == "January 2027")
     }
 
     @Test("Смена месяца в полночь по местному времени")

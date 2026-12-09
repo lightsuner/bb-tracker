@@ -7,6 +7,8 @@ public struct PointCardView: View {
     let state: PointState?
     /// Последний удачный снимок: показываем его, даже если текущее обновление упало.
     let snapshot: PointSnapshot?
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     public init(point: CoffeePoint, state: PointState?, snapshot: PointSnapshot?) {
         self.point = point
@@ -22,7 +24,7 @@ public struct PointCardView: View {
                 HStack(spacing: 6) {
                     Text("\(Money.eur(s.estimate.revenue)) / \(Money.eur(s.estimate.threshold))")
                     Spacer()
-                    Text("сегодня \(Money.eur(s.today?.revenue ?? 0)) · \(Money.integer(s.today?.cups ?? 0)) ☕")
+                    Text(L.todaySummary(Money.eur(s.today?.revenue ?? 0), Money.integer(s.today?.cups ?? 0)))
                     machinesBadge(s.machines)
                 }
                 .font(.caption.monospacedDigit())
@@ -54,7 +56,7 @@ public struct PointCardView: View {
                 Text(Money.signedEurCents(s.estimate.share))
                     .font(.callout.monospacedDigit().weight(.semibold))
                     .foregroundStyle(Money.color(s.estimate.share, scale: .point(point)))
-                    .help("Ваши \(Money.percent(point.sharePercent)) от прибыли точки за месяц")
+                    .help(L.yourShareHelp(Money.percent(point.sharePercent)))
             }
         }
     }
@@ -66,7 +68,7 @@ public struct PointCardView: View {
         if silent > 0 {
             Label("\(silent)", systemImage: "wifi.slash")
                 .foregroundStyle(m.silentOver24 > 0 ? .red : .orange)
-                .help("Молчат: 1–24 ч — \(m.silent1to24), больше 24 ч — \(m.silentOver24)")
+                .help(L.silentHelp(m.silent1to24, m.silentOver24))
         }
     }
 }

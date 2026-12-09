@@ -8,6 +8,8 @@ struct MenuContentView: View {
     @EnvironmentObject private var store: PointStore
     @EnvironmentObject private var dashboard: Dashboard
     @Environment(\.openWindow) private var openWindow
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     /// Высота списка точек по содержимому: меню растёт вниз, пока хватает экрана.
     @State private var cardsHeight: CGFloat = 0
@@ -59,9 +61,9 @@ struct MenuContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 ProfitTitleView(font: .headline)
                 HStack(spacing: 6) {
-                    Text("по всем точкам, на сейчас").font(.caption).foregroundStyle(.secondary)
+                    Text(L.allPointsNow).font(.caption).foregroundStyle(.secondary)
                     if dashboard.isMock {
-                        Text("тестовые данные").font(.caption).padding(.horizontal, 6).background(.orange.opacity(0.25), in: Capsule())
+                        Text(L.testData).font(.caption).padding(.horizontal, 6).background(.orange.opacity(0.25), in: Capsule())
                     }
                 }
             }
@@ -74,8 +76,8 @@ struct MenuContentView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Точек пока нет.")
-            Button("Добавить точку…") { openSettings() }
+            Text(L.noPointsYet)
+            Button(L.addPointEllipsis) { openSettings() }
         }
         .padding(.vertical, 8)
     }
@@ -84,29 +86,29 @@ struct MenuContentView: View {
         HStack {
             if dashboard.isRefreshing {
                 ProgressView().controlSize(.small)
-                Text("Обновляю…").font(.caption).foregroundStyle(.secondary)
+                Text(L.refreshing).font(.caption).foregroundStyle(.secondary)
             } else if let last = dashboard.lastRefresh {
-                Text("Обновлено \(last.formatted(date: .omitted, time: .shortened))")
+                Text(L.updatedCapitalized(last.formatted(date: .omitted, time: .shortened)))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button {
                 WindowPresenter.present(MainWindowView.windowID, using: openWindow, closing: panel)
             } label: { Image(systemName: "macwindow") }
-                .help("Открыть приложение")
+                .help(L.openApp)
             Button {
                 Task { await dashboard.refresh() }
             } label: { Image(systemName: "arrow.clockwise") }
-                .help("Обновить")
+                .help(L.refresh)
                 .disabled(dashboard.isRefreshing)
             Button {
                 openSettings()
             } label: { Image(systemName: "gearshape") }
-                .help("Настройки")
+                .help(L.settings)
             Button {
                 NSApp.terminate(nil)
             } label: { Image(systemName: "power") }
-                .help("Выйти")
+                .help(L.quit)
         }
         .buttonStyle(.borderless)
     }

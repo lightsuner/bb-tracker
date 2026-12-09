@@ -80,7 +80,7 @@ public enum AuthStatus: Equatable, Sendable {
     /// Ещё не проверяли (или нет сети).
     case unknown
     case ok
-    case rejected(String)
+    case rejected(UserError)
 }
 
 /// Обновляет все точки раз в 5 минут и считает итог.
@@ -96,6 +96,8 @@ public final class Dashboard: ObservableObject {
         public var logTiming: Bool
         /// Где помнить рабочий вариант входа в MoMa (в тестах — свои настройки).
         public var routes: SignInRouteMemory
+        /// Язык из `BBBAR_LANGUAGE` (en, ru) — только в тестовых режимах: снимки экрана и UI-тесты.
+        public var language: AppLanguage?
 
         public init(
             refreshInterval: TimeInterval = 300,
@@ -104,7 +106,8 @@ public final class Dashboard: ObservableObject {
             ratesURL: URL = ExchangeRateService.url,
             autoRefresh: Bool = true,
             logTiming: Bool = false,
-            routes: SignInRouteMemory = .shared
+            routes: SignInRouteMemory = .shared,
+            language: AppLanguage? = nil
         ) {
             self.refreshInterval = refreshInterval
             self.baseURL = baseURL
@@ -113,12 +116,13 @@ public final class Dashboard: ObservableObject {
             self.autoRefresh = autoRefresh
             self.logTiming = logTiming
             self.routes = routes
+            self.language = language
         }
 
         /// Из переменных окружения (только для проверок):
         /// `BBBAR_BASE_URL` — тестовый сервер, только на этом компьютере (127.0.0.1, localhost, ::1);
         /// `BBBAR_REFRESH_SECONDS` — работает только вместе с тестовым сервером или `BBBAR_MOCK=1`;
-        /// `BBBAR_LOG_TIMING=1`. Чужой адрес или частое обновление настоящего MoMa так не подставить.
+        /// `BBBAR_LOG_TIMING=1`; `BBBAR_LANGUAGE` — язык интерфейса, только в тестовых режимах. Чужой адрес или частое обновление настоящего MoMa так не подставить.
         public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> Configuration {
             let testServer = testServerURL(env)
             let testMode = testServer != nil || env["BBBAR_MOCK"] == "1"
@@ -126,7 +130,8 @@ public final class Dashboard: ObservableObject {
             return Configuration(
                 refreshInterval: interval ?? 300,
                 baseURL: testServer ?? MoMaClient.defaultBaseURL,
-                logTiming: env["BBBAR_LOG_TIMING"] == "1"
+                logTiming: env["BBBAR_LOG_TIMING"] == "1",
+                language: testMode ? env["BBBAR_LANGUAGE"].flatMap(AppLanguage.init(rawValue:)) : nil
             )
         }
 
@@ -155,7 +160,10 @@ public final class Dashboard: ObservableObject {
     @Published public private(set) var auth: [UUID: AuthStatus] = [:]
     @Published public private(set) var isRefreshing = false
     @Published public private(set) var lastRefresh: Date?
-    @Published public private(set) var ratesNote: String?
+    /// Дата курса ЕЦБ, если выручка не только в евро.
+    @Published public private(set) var ratesDate: String?
+    /// «Курс ЕЦБ на …» на текущем языке.
+    public var ratesNote: String? { ratesDate.map { L.ecbRate(date: $0) } }
 
     public let store: PointStore
     public let isMock: Bool
@@ -329,8 +337,8 @@ public final class Dashboard: ObservableObject {
         var fetched: [FetchResult] = []
         await withTaskGroup(of: FetchResult.self) { group in
             for point in points {
-                if let message = store.rejectedSignIn[point.id] {
-                    states[point.id] = .failed(.signInBlocked(message))
+                if let stored = store.rejectedSignIn[point.id] {
+                    states[point.id] = .failed(.signInBlocked(UserError(storedText: stored)))
                     continue
                 }
                 let client: MoMaClient?
@@ -352,7 +360,8 @@ public final class Dashboard: ObservableObject {
             return data.sales.currencies.contains { $0 != "EUR" }
         }
         let fx = needsRates ? try? await rates.latest() : nil
-        ratesNote = fx.map { "Курс ЕЦБ на \($0.date)" }
+        let newRatesDate = fx.map(\.date)
+        if newRatesDate != ratesDate { ratesDate = newRatesDate }
 
         // 3. Снимки и публикация одним изменением: интерфейс перерисовывается один раз за обновление.
         // Настройки точки берём текущие: за время запроса их могли поменять.
@@ -379,7 +388,7 @@ public final class Dashboard: ObservableObject {
                 newStates[id] = .failed(error.error)
             }
             if result.auth != .unknown || newAuth[id] == nil { newAuth[id] = result.auth }
-            if case .rejected(let message) = result.auth { store.setRejected(id, message: message) }
+            if case .rejected(let error) = result.auth { store.setRejected(id, message: error.storedText) }
         }
         // Публикуем только изменившееся: если данные те же (например, ночью без продаж),
         // интерфейс не перерисовывается.
@@ -415,7 +424,7 @@ public final class Dashboard: ObservableObject {
             let userError = UserError(error)
             let auth: AuthStatus
             switch error as? MoMaError {
-            case .signInFailed?, .noToken?: auth = .rejected(userError.message)
+            case .signInFailed?, .noToken?: auth = .rejected(userError)
             default: auth = await client.isSignedIn ? .ok : .unknown
             }
             return FetchResult(point: point, data: .failure(FetchError(error: userError)), auth: auth)

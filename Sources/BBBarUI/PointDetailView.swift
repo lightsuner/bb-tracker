@@ -7,6 +7,8 @@ public struct PointDetailView: View {
     let state: PointState?
     let snapshot: PointSnapshot?
     let auth: AuthStatus
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     public init(point: CoffeePoint, state: PointState?, snapshot: PointSnapshot?, auth: AuthStatus) {
         self.point = point
@@ -34,7 +36,7 @@ public struct PointDetailView: View {
                 periods(s)
                 machines(s.machines)
                 if s.currencies != ["EUR"] && !s.currencies.isEmpty {
-                    Text("\(s.currencies.joined(separator: ", ")) → € по курсу ЕЦБ")
+                    Text(L.convertedAtECB(s.currencies.joined(separator: ", ")))
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
@@ -56,24 +58,24 @@ public struct PointDetailView: View {
                 Text("\(Money.eur(e.revenue)) / \(Money.eur(e.threshold))")
                 Spacer()
                 Text(e.isAboveThreshold
-                     ? "порог пройден на \(Money.eur(e.revenue - e.threshold))"
-                     : "до порога \(Money.eur(e.threshold - e.revenue))")
+                     ? L.aboveThreshold(Money.eur(e.revenue - e.threshold))
+                     : L.toThreshold(Money.eur(e.threshold - e.revenue)))
                     .foregroundStyle(e.isAboveThreshold ? Palette.positiveText : Palette.negativeText)
             }
             .font(.caption.monospacedDigit())
-            Text("прибыль точки \(Money.signedEurCents(e.pointProfit)) × \(Money.percent(point.sharePercent)) = \(Money.signedEurCents(e.share))")
+            Text(L.pointProfitLine(Money.signedEurCents(e.pointProfit), Money.percent(point.sharePercent), Money.signedEurCents(e.share)))
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .help("(\(Money.eur(e.revenue)) − \(Money.eur(e.threshold))) × \(Money.decimal2(e.coefficient))")
+                .help("(\(Money.eur(e.revenue)) − \(Money.eur(e.threshold))) × \(Money.coefficient(e.coefficient))")
             if let last = s.periods[.lastMonth] {
                 let lastShare = ProfitFormula.share(
                     of: ProfitFormula.pointProfit(revenue: last.revenue, threshold: e.threshold, coefficient: e.coefficient),
                     percent: point.sharePercent
                 )
-                Text("прошлый месяц по формуле: \(Money.signedEurCents(lastShare))")
+                Text(L.lastMonthByFormula(Money.signedEurCents(lastShare)))
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary)
-                    .help("Сравните с фактической выплатой за прошлый месяц")
+                    .help(L.compareWithPayout)
             }
         }
     }
@@ -82,9 +84,9 @@ public struct PointDetailView: View {
         Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 1) {
             GridRow {
                 Text("").gridColumnAlignment(.leading)
-                Text("Выручка")
-                Text("Чашек")
-                Text("Чек")
+                Text(L.revenueColumn)
+                Text(L.cupsColumn)
+                Text(L.averageColumn)
             }
             .foregroundStyle(.secondary)
             ForEach(SalesPeriod.allCases, id: \.self) { period in
@@ -109,13 +111,13 @@ public struct PointDetailView: View {
             m.total > 0 ? " · " + Money.percent((Double(value) / Double(m.total) * 100).rounded()) : ""
         }
         return HStack(spacing: 10) {
-            Label(Money.integer(m.total), systemImage: "cup.and.saucer").help("Всего автоматов")
+            Label(Money.integer(m.total), systemImage: "cup.and.saucer").help(L.machinesTotal)
             Label("\(Money.integer(m.connected))\(pct(m.connected))", systemImage: "wifi").foregroundStyle(Palette.positiveText)
-                .help("На связи за последний час")
+                .help(L.machinesOnline)
             Label(Money.integer(m.silent1to24), systemImage: "wifi.exclamationmark")
-                .foregroundStyle(m.silent1to24 > 0 ? .orange : .secondary).help("Молчат 1–24 ч")
+                .foregroundStyle(m.silent1to24 > 0 ? .orange : .secondary).help(L.machinesSilentShort)
             Label(Money.integer(m.silentOver24), systemImage: "wifi.slash")
-                .foregroundStyle(m.silentOver24 > 0 ? .red : .secondary).help("Молчат больше 24 ч")
+                .foregroundStyle(m.silentOver24 > 0 ? .red : .secondary).help(L.machinesSilentLong)
         }
         .font(.caption.monospacedDigit())
     }

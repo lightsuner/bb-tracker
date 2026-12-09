@@ -9,6 +9,8 @@ public struct SummaryWidgetView: View {
     let summary: SharedSummary?
     let size: Size
     let now: Date
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     public static let pointLimit = 3
 
@@ -33,7 +35,7 @@ public struct SummaryWidgetView: View {
             VStack(alignment: .leading, spacing: 6) {
                 header
                 Spacer(minLength: 0)
-                Text("Откройте BB Tracker, чтобы загрузить данные")
+                Text(L.Widget.openApp)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -51,7 +53,7 @@ public struct SummaryWidgetView: View {
     }
 
     private var monthPill: some View {
-        Text(ProfitTitle.month(of: now))
+        Text(ProfitTitle.month(of: now, language: language))
             .font(.caption2.weight(.semibold))
             .lineLimit(1)
             .padding(.horizontal, 6)
@@ -71,7 +73,7 @@ public struct SummaryWidgetView: View {
                 .lineLimit(1)
                 .foregroundStyle(stale ? Color.secondary : Money.color(summary.total ?? 0, scale: summary.totalScale))
                 .privacySensitive()
-            Text("ваша прибыль")
+            Text(L.Widget.yourProfit)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)
@@ -87,8 +89,8 @@ public struct SummaryWidgetView: View {
     private func updatedText(_ summary: SharedSummary, stale: Bool) -> String {
         let time = Calendar.current.isDate(summary.updatedAt, inSameDayAs: now)
             ? summary.updatedAt.formatted(date: .omitted, time: .shortened)
-            : summary.updatedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute())
-        return stale ? "устарело, \(time)" : "обновлено \(time)"
+            : summary.updatedAt.formatted(.dateTime.day().month(.abbreviated).hour().minute().locale(language.dateLocale))
+        return stale ? L.Widget.outdated(time) : L.updatedLower(time)
     }
 
     private func points(_ summary: SharedSummary) -> some View {
@@ -115,10 +117,10 @@ public struct SummaryWidgetView: View {
                 }
             }
             if shown.isEmpty {
-                Text("Нет данных по точкам").font(.caption).foregroundStyle(.secondary)
+                Text(L.Widget.noPointData).font(.caption).foregroundStyle(.secondary)
             }
             if hidden > 0 {
-                Text("ещё \(Money.integer(hidden))").font(.caption2).foregroundStyle(.secondary)
+                Text(L.Widget.more(Money.integer(hidden))).font(.caption2).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }

@@ -13,7 +13,7 @@ public struct PointDraft: Equatable, Sendable {
     public var password = ""
     public var threshold = ProfitFormula.defaultThreshold
     public var sharePercent: Double?
-    /// Коэффициент прибыли точки (по умолчанию 0,55).
+    /// Коэффициент прибыли точки (по умолчанию 0,56).
     public var coefficient: Double? = ProfitFormula.defaultProfitPerEuro
 
     public init(existing: CoffeePoint? = nil) {

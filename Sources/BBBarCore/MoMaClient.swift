@@ -7,14 +7,14 @@ public enum MoMaError: LocalizedError, Equatable {
     case http(path: String, status: Int, body: String)
     case badResponse(String)
 
-    public static let signInPrefix = "Не удалось войти в MoMa"
+    public static var signInPrefix: String { L.moMaSignInFailed }
 
     public var errorDescription: String? {
         switch self {
         case .signInFailed(_, let detail): return "\(Self.signInPrefix):\n\(detail)"
-        case .noToken: return "MoMa ответил на вход, но без токена"
+        case .noToken: return L.moMaNoToken
         case .http(let path, let status, let body): return "\(path): HTTP \(status) \(body)"
-        case .badResponse(let detail): return "Непонятный ответ MoMa: \(detail)"
+        case .badResponse(let detail): return L.moMaBadResponse(detail)
         }
     }
 }
@@ -211,7 +211,7 @@ public actor MoMaClient {
         async let salesJSON = fetchWidget(Self.widgetSales)
         let (m, s) = try await (machinesJSON, salesJSON)
         guard let sales = WidgetParsing.salesSummary(from: s) else {
-            throw MoMaError.badResponse("виджет \(Self.widgetSales) без строк продаж")
+            throw MoMaError.badResponse(L.moMaWidgetNoSales(Self.widgetSales))
         }
         return DashboardData(machines: WidgetParsing.machineStatus(from: m), sales: sales, entityId: entityId)
     }
@@ -264,13 +264,13 @@ public actor MoMaClient {
             let (status, data) = try await authorizedRequest("POST", "/v1/dashboard/get-widget-data", body: body)
             if (200..<300).contains(status) {
                 guard let json = try? JSONSerialization.jsonObject(with: data) else {
-                    throw MoMaError.badResponse("виджет \(type) не JSON")
+                    throw MoMaError.badResponse(L.moMaWidgetNotJSON(type))
                 }
                 return json
             }
             last = (status, data)
         }
-        throw MoMaError.http(path: "виджет \(type)", status: last?.0 ?? 0, body: redactedSnippet(last?.1 ?? Data()))
+        throw MoMaError.http(path: L.moMaWidget(type), status: last?.0 ?? 0, body: redactedSnippet(last?.1 ?? Data()))
     }
 
     // MARK: - HTTP

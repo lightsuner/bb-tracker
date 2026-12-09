@@ -7,6 +7,7 @@ struct BBBarPhoneApp: App {
     @MainActor private static var widgetBridge: WidgetBridge?
     @StateObject private var store: PointStore
     @StateObject private var dashboard: Dashboard
+    @StateObject private var language: LanguageSettings
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -16,13 +17,18 @@ struct BBBarPhoneApp: App {
         // (тестовый сервер или закрытый порт — проверка ошибок). Ваши точки и Keychain не трогаются.
         let isMock = env["BBBAR_MOCK"] == "1"
         let testServer = Dashboard.Configuration.testServerURL(env) != nil
+        let configuration = Dashboard.Configuration.fromEnvironment()
+        // Язык — до первого текста (и до имён тестовых точек). В тестовых режимах выбор — в их отдельных настройках.
+        let language = LanguageSettings(defaults: isMock || testServer ? PointStore.demoDefaults : .standard,
+                                        forced: configuration.language)
+        _language = StateObject(wrappedValue: language)
         let store = isMock || testServer ? PointStore.demo(withPasswords: testServer) : Self.makeStore()
         _store = StateObject(wrappedValue: store)
-        let dashboard = Dashboard(store: store, isMock: isMock, configuration: .fromEnvironment())
+        let dashboard = Dashboard(store: store, isMock: isMock, configuration: configuration)
         _dashboard = StateObject(wrappedValue: dashboard)
         // Виджет и фоновое обновление — только с настоящими данными: тестовые режимы их не трогают.
         if !isMock && !testServer {
-            let bridge = WidgetBridge(dashboard: dashboard)
+            let bridge = WidgetBridge(dashboard: dashboard, language: language)
             Self.widgetBridge = bridge
             BackgroundRefresher.dashboard = dashboard
             BackgroundRefresher.widgetBridge = bridge
@@ -42,6 +48,7 @@ struct BBBarPhoneApp: App {
             RootView()
                 .environmentObject(store)
                 .environmentObject(dashboard)
+                .appLanguage(language)
                 // В переключателе приложений и при уходе с экрана суммы закрыты шторкой.
                 .overlay {
                     if scenePhase != .active { PrivacyCover() }

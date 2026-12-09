@@ -12,6 +12,8 @@ struct MainWindowView: View {
     @EnvironmentObject private var store: PointStore
     @EnvironmentObject private var dashboard: Dashboard
     @Environment(\.openWindow) private var openWindow
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         Group {
@@ -26,13 +28,13 @@ struct MainWindowView: View {
             ToolbarItem {
                 Button {
                     Task { await dashboard.refresh() }
-                } label: { Label("Обновить", systemImage: "arrow.clockwise") }
+                } label: { Label(L.refresh, systemImage: "arrow.clockwise") }
                     .disabled(dashboard.isRefreshing)
             }
             ToolbarItem {
                 Button {
                     WindowPresenter.present(SettingsView.windowID, using: openWindow)
-                } label: { Label("Настройки", systemImage: "gearshape") }
+                } label: { Label(L.settings, systemImage: "gearshape") }
             }
         }
         .tracksDockVisibility()
@@ -43,8 +45,8 @@ struct MainWindowView: View {
             summary
             if store.points.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Точек пока нет.")
-                    Button("Добавить точку…") { WindowPresenter.present(SettingsView.windowID, using: openWindow) }
+                    Text(L.noPointsYet)
+                    Button(L.addPointEllipsis) { WindowPresenter.present(SettingsView.windowID, using: openWindow) }
                 }
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
@@ -66,12 +68,12 @@ struct MainWindowView: View {
     private var summary: some View {
         HStack(alignment: .firstTextBaseline) {
             ProfitTitleView(font: .title3.bold())
-            Text("по всем точкам, на сейчас").foregroundStyle(.secondary)
+            Text(L.allPointsNow).foregroundStyle(.secondary)
             Spacer()
             if dashboard.isRefreshing {
-                Text("Обновляю…").font(.caption).foregroundStyle(.secondary)
+                Text(L.refreshing).font(.caption).foregroundStyle(.secondary)
             } else if let last = dashboard.lastRefresh {
-                Text("обновлено \(last.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                Text(L.updatedLower(last.formatted(date: .omitted, time: .shortened))).font(.caption).foregroundStyle(.secondary)
             }
             Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
                 .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
@@ -81,8 +83,7 @@ struct MainWindowView: View {
 
     private var footnote: some View {
         let rates = dashboard.ratesNote.map { " \($0)." } ?? ""
-        return Text("Прибыль точки = (выручка по картам за месяц − порог) × коэффициент точки; ваша прибыль = прибыль точки × ваш %. Коэффициент и порог — в настройках точки."
-             + rates + " Чашки — число продаж по картам.")
+        return Text(L.formulaFootnote + L.settingsFootnote + rates + L.cupsFootnote)
             .font(.caption2)
             .foregroundStyle(.secondary)
     }

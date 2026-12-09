@@ -169,3 +169,18 @@ let keychainAvailable: Bool = {
         return true   // другая ошибка — пусть тест упадёт и покажет её
     }
 }()
+
+/// Язык интерфейса на время теста (`Localization.$override`): общий язык процесса не меняется,
+/// поэтому тесты с разными языками идут параллельно. На набор — для каждого его теста.
+struct LanguageTrait: SuiteTrait, TestTrait, TestScoping {
+    let language: AppLanguage
+    var isRecursive: Bool { true }
+
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        try await Localization.$override.withValue(language) { try await function() }
+    }
+}
+
+extension Trait where Self == LanguageTrait {
+    static func language(_ language: AppLanguage) -> Self { LanguageTrait(language: language) }
+}

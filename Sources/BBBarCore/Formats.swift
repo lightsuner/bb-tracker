@@ -48,7 +48,7 @@ public struct Formats {
         decimals2.locale = locale
         decimals2.numberStyle = .decimal
         decimals2.minimumFractionDigits = 2
-        decimals2.maximumFractionDigits = 2
+        decimals2.maximumFractionDigits = 3
     }
 
     /// Целые евро. `signed` — со знаком «+» у положительных (для прибыли).
@@ -76,8 +76,8 @@ public struct Formats {
         percents.string(from: NSNumber(value: value / 100)) ?? "\(value)%"
     }
 
-    /// Два знака после запятой (коэффициент).
-    public func decimal2(_ value: Double) -> String {
+    /// Коэффициент: минимум два знака после запятой, до трёх — `0,56`, `0,565`.
+    public func coefficient(_ value: Double) -> String {
         decimals2.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value)
     }
 }

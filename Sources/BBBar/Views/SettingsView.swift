@@ -13,27 +13,31 @@ struct SettingsView: View {
     @State private var isAdding = false
     @State private var pendingDelete: CoffeePoint?
     @State private var errorMessage: UserError?
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Кофе-точки").font(.title2.bold())
-            Text("Пароли хранятся в Keychain этого Mac. Формула: (выручка за месяц − порог) × коэффициент точки × ваш %.")
+            Text(L.coffeePoints).font(.title2.bold())
+            Text(L.settingsIntro)
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            Toggle("Запускать BBBar при входе в систему", isOn: Binding(
+            Toggle(L.launchAtLogin, isOn: Binding(
                 get: { launchAtLogin.isEnabled || launchAtLogin.needsApproval },
                 set: { launchAtLogin.set($0) }
             ))
             if launchAtLogin.needsApproval {
                 HStack {
-                    Text("macOS ждёт подтверждения в «Объектах входа».").font(.caption).foregroundStyle(.orange)
-                    Button("Открыть настройки") { launchAtLogin.openLoginItemsSettings() }.controlSize(.small)
+                    Text(L.launchAtLoginNeedsApproval).font(.caption).foregroundStyle(.orange)
+                    Button(L.openSystemSettings) { launchAtLogin.openLoginItemsSettings() }.controlSize(.small)
                 }
             }
             if let error = launchAtLogin.lastError {
                 ErrorMessageView(error)
             }
+            LanguagePicker()
+                .fixedSize()
 
             List {
                 ForEach(store.points) { point in
@@ -45,15 +49,15 @@ struct SettingsView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing) {
-                            Text("порог \(Money.eur(point.threshold))")
-                            Text("ваши \(Money.percent(point.sharePercent)) · коэф. \(Money.decimal2(point.coefficient))")
+                            Text(L.thresholdShort(Money.eur(point.threshold)))
+                            Text(L.shareAndCoefficient(Money.percent(point.sharePercent), Money.coefficient(point.coefficient)))
                         }
                         .font(.callout.monospacedDigit())
                         .foregroundStyle(.secondary)
-                        Button("Изменить") { editing = point }
+                        Button(L.edit) { editing = point }
                         Button(role: .destructive) { pendingDelete = point } label: { Image(systemName: "trash") }
                             .buttonStyle(.borderless)
-                            .help("Удалить точку")
+                            .help(L.deletePoint)
                     }
                     .padding(.vertical, 4)
                 }
@@ -62,9 +66,9 @@ struct SettingsView: View {
             .frame(minHeight: 220)
 
             HStack(spacing: 14) {
-                Label("вход прошёл", systemImage: "circle.fill").foregroundStyle(Palette.positiveFill)
-                Label("вход отклонён", systemImage: "circle.fill").foregroundStyle(Palette.negativeText)
-                Label("нет логина/пароля или не проверено", systemImage: "circle.fill").foregroundStyle(.gray)
+                Label(L.legendSignedIn, systemImage: "circle.fill").foregroundStyle(Palette.positiveFill)
+                Label(L.legendRejected, systemImage: "circle.fill").foregroundStyle(Palette.negativeText)
+                Label(L.legendUnknown, systemImage: "circle.fill").foregroundStyle(.gray)
             }
             .font(.caption)
             .labelStyle(.titleAndIcon)
@@ -72,7 +76,7 @@ struct SettingsView: View {
             HStack {
                 Button {
                     isAdding = true
-                } label: { Label("Добавить точку", systemImage: "plus") }
+                } label: { Label(L.addPoint, systemImage: "plus") }
                 Spacer()
                 if let errorMessage {
                     ErrorMessageView(errorMessage)
@@ -81,6 +85,7 @@ struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 560)
+        .navigationTitle(L.settingsWindowTitle)
         .tracksDockVisibility()
         .onAppear { launchAtLogin.refresh() }
         .sheet(isPresented: $isAdding) {
@@ -90,16 +95,16 @@ struct SettingsView: View {
             PointFormView(existing: point)
         }
         .confirmationDialog(
-            "Удалить точку «\(pendingDelete?.name ?? "")»?",
+            L.deletePointQuestion(pendingDelete?.name ?? ""),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })
         ) {
-            Button("Удалить вместе с паролем", role: .destructive) {
+            Button(L.deleteWithPassword, role: .destructive) {
                 guard let point = pendingDelete else { return }
                 do { try store.delete(point.id) } catch { errorMessage = UserError(error) }
                 pendingDelete = nil
             }
         } message: {
-            Text("Пароль будет удалён из Keychain.")
+            Text(L.passwordWillBeDeleted)
         }
     }
 }
@@ -115,21 +120,24 @@ struct PointFormView: View {
     @State private var draft = PointDraft()
     @State private var isChecking = false
     @State private var error: UserError?
+    @State private var showsHelp = false
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(draft.isNew ? "Новая точка" : "Точка «\(existing?.name ?? "")»").font(.title3.bold())
+            Text(draft.isNew ? L.newPoint : L.pointTitle(existing?.name ?? "")).font(.title3.bold())
 
             Form {
-                TextField("Название", text: $draft.name)
-                TextField("Логин MoMa", text: $draft.username)
+                TextField(L.pointName, text: $draft.name)
+                TextField(L.moMaLogin, text: $draft.username)
                     .textContentType(.username)
-                SecureField("Пароль MoMa", text: $draft.password, prompt: Text(draft.isNew ? "" : "оставить прежний"))
+                SecureField(L.moMaPassword, text: $draft.password, prompt: Text(draft.isNew ? "" : L.keepCurrentPassword))
                     .textContentType(.password)
-                TextField("Порог, € в месяц", value: $draft.threshold, format: .number)
-                TextField("Ваш % от прибыли точки", value: $draft.sharePercent, format: .number)
+                DecimalField(L.thresholdField, value: $draft.threshold)
+                DecimalField(L.shareField, value: $draft.sharePercent)
                 HStack {
-                    TextField("Коэффициент прибыли", value: $draft.coefficient, format: .number.precision(.fractionLength(2)))
+                    DecimalField(L.coefficientField, value: $draft.coefficient)
                     Stepper("", value: Binding(
                         get: { draft.coefficient ?? ProfitFormula.defaultProfitPerEuro },
                         set: { draft.coefficient = $0 }
@@ -137,9 +145,21 @@ struct PointFormView: View {
                 }
             }
 
-            Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная. Коэффициент — сколько прибыли даёт €1 выручки сверх порога (по умолчанию \(Money.decimal2(ProfitFormula.defaultProfitPerEuro))).")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                Text(L.formNote(defaultCoefficient: Money.coefficient(ProfitFormula.defaultProfitPerEuro)))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(L.howToCalculate) { showsHelp.toggle() }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                    .popover(isPresented: $showsHelp, arrowEdge: .bottom) {
+                        ScrollView {
+                            PointSettingsHelpView().padding(16)
+                        }
+                        .frame(width: 420, height: 520)
+                    }
+            }
 
             if let error {
                 ErrorMessageView(error)
@@ -147,14 +167,14 @@ struct PointFormView: View {
 
             HStack {
                 Spacer()
-                Button("Отмена") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L.cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button {
                     Task { await save() }
                 } label: {
                     if isChecking {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text(draft.needsLoginCheck ? "Проверить вход и сохранить" : "Сохранить")
+                        Text(draft.needsLoginCheck ? L.checkSignInAndSave : L.save)
                     }
                 }
                 .keyboardShortcut(.defaultAction)

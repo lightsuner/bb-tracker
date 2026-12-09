@@ -2,13 +2,15 @@ import BBBarCore
 import BBBarUI
 import SwiftUI
 
-/// Настройки: точки (добавить, изменить, удалить, порядок) и коэффициент.
+/// Настройки: точки (добавить, изменить, удалить, порядок) и язык.
 struct SettingsScreen: View {
     @EnvironmentObject private var store: PointStore
     @EnvironmentObject private var dashboard: Dashboard
     @Environment(\.dismiss) private var dismiss
     @State private var pendingDelete: CoffeePoint?
     @State private var errorMessage: UserError?
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         NavigationStack {
@@ -27,39 +29,43 @@ struct SettingsScreen: View {
                     NavigationLink {
                         PointFormScreen(existing: nil)
                     } label: {
-                        Label("Добавить точку", systemImage: "plus")
+                        Label(L.addPoint, systemImage: "plus")
                     }
                     .accessibilityIdentifier("addPoint")
                 } header: {
-                    Text("Кофе-точки")
+                    Text(L.coffeePoints)
                 } footer: {
-                    Text("Пароли хранятся в Keychain этого iPhone. Точка: зелёная — вход прошёл, красная — отклонён, серая — не проверено.")
+                    Text(L.settingsFooter)
                 }
 
                 if let errorMessage {
                     ErrorMessageView(errorMessage)
                 }
+
+                Section {
+                    LanguagePicker()
+                }
             }
-            .navigationTitle("Настройки")
+            .navigationTitle(L.settings)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { EditButton() }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }.accessibilityIdentifier("doneButton")
+                    Button(L.done) { dismiss() }.accessibilityIdentifier("doneButton")
                 }
             }
             .confirmationDialog(
-                "Удалить точку «\(pendingDelete?.name ?? "")»?",
+                L.deletePointQuestion(pendingDelete?.name ?? ""),
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 titleVisibility: .visible
             ) {
-                Button("Удалить вместе с паролем", role: .destructive) {
+                Button(L.deleteWithPassword, role: .destructive) {
                     guard let point = pendingDelete else { return }
                     do { try store.delete(point.id) } catch { errorMessage = UserError(error) }
                     pendingDelete = nil
                 }
             } message: {
-                Text("Пароль будет удалён из Keychain.")
+                Text(L.passwordWillBeDeleted)
             }
         }
     }
@@ -73,8 +79,8 @@ struct SettingsScreen: View {
             }
             Spacer()
             VStack(alignment: .trailing) {
-                Text("порог \(Money.eur(point.threshold))")
-                Text("ваши \(Money.percent(point.sharePercent)) · коэф. \(Money.decimal2(point.coefficient))")
+                Text(L.thresholdShort(Money.eur(point.threshold)))
+                Text(L.shareAndCoefficient(Money.percent(point.sharePercent), Money.coefficient(point.coefficient)))
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -93,41 +99,43 @@ struct PointFormScreen: View {
     @State private var isChecking = false
     @State private var error: UserError?
     @State private var loaded = false
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         Form {
             Section {
-                TextField("Название", text: $draft.name)
+                TextField(L.pointName, text: $draft.name)
                     .accessibilityIdentifier("nameField")
-                TextField("Логин MoMa", text: $draft.username)
+                TextField(L.moMaLogin, text: $draft.username)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("usernameField")
-                SecureField(draft.isNew ? "Пароль MoMa" : "Пароль MoMa (оставить прежний)", text: $draft.password)
+                SecureField(draft.isNew ? L.moMaPassword : L.moMaPasswordKeep, text: $draft.password)
                     .textContentType(.password)
                     .accessibilityIdentifier("passwordField")
             } header: {
-                Text("Вход в MoMa")
+                Text(L.moMaSignIn)
             }
             Section {
-                LabeledContent("Порог, € в месяц") {
-                    TextField("", value: $draft.threshold, format: .number)
+                LabeledContent(L.thresholdField) {
+                    DecimalField(value: $draft.threshold)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 80)
                         .accessibilityIdentifier("thresholdField")
                 }
-                LabeledContent("Ваш % от прибыли точки") {
-                    TextField("", value: $draft.sharePercent, format: .number)
+                LabeledContent(L.shareField) {
+                    DecimalField(value: $draft.sharePercent)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 80)
                         .accessibilityIdentifier("shareField")
                 }
-                LabeledContent("Коэффициент прибыли") {
+                LabeledContent(L.coefficientField) {
                     HStack {
-                        TextField("", value: $draft.coefficient, format: .number.precision(.fractionLength(2)))
+                        DecimalField(value: $draft.coefficient)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .frame(minWidth: 60)
@@ -138,22 +146,32 @@ struct PointFormScreen: View {
                         ), in: ProfitFormula.coefficientRange, step: 0.01).labelsHidden()
                     }
                 }
+                NavigationLink {
+                    ScrollView {
+                        PointSettingsHelpView().padding()
+                    }
+                    .navigationTitle(L.thresholdAndCoefficient)
+                    .navigationBarTitleDisplayMode(.inline)
+                } label: {
+                    Label(L.howToCalculate, systemImage: "questionmark.circle")
+                }
+                .accessibilityIdentifier("thresholdHelp")
             } footer: {
-                Text("Порог — месячная выручка, при которой прибыль точки = 0. Ниже порога ваша прибыль отрицательная. Коэффициент — сколько прибыли даёт €1 выручки сверх порога (по умолчанию \(Money.decimal2(ProfitFormula.defaultProfitPerEuro))).")
+                Text(L.formNote(defaultCoefficient: Money.coefficient(ProfitFormula.defaultProfitPerEuro)))
             }
             if let error {
                 ErrorMessageView(error)
                     .accessibilityIdentifier("formError")
             }
         }
-        .navigationTitle(draft.isNew ? "Новая точка" : (existing?.name ?? ""))
+        .navigationTitle(draft.isNew ? L.newPoint : (existing?.name ?? ""))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if isChecking {
                     ProgressView()
                 } else {
-                    Button(draft.needsLoginCheck ? "Проверить и сохранить" : "Сохранить") {
+                    Button(draft.needsLoginCheck ? L.checkAndSave : L.save) {
                         Task { await save() }
                     }
                     .disabled(!draft.isValid)

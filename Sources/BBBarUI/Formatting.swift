@@ -78,8 +78,8 @@ public enum Money {
     /// `value` в процентах: 8 → `8%`.
     public static func percent(_ value: Double) -> String { current.percent(value) }
 
-    /// Коэффициент: `0,52`.
-    public static func decimal2(_ value: Double) -> String { current.decimal2(value) }
+    /// Коэффициент: `0,56`, `0,565` (до трёх знаков).
+    public static func coefficient(_ value: Double) -> String { current.coefficient(value) }
 
     /// Цвет суммы по шкале (см. `MoneyScale`, `Palette.moneyLevels`).
     public static func color(_ value: Double, scale: MoneyScale) -> Color {

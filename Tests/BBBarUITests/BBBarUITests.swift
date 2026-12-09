@@ -50,7 +50,7 @@ struct MoneyTests {
         #expect(Money.eurCents(value) == f.eurCents(value))
         #expect(Money.signedEurCents(value) == f.eurCents(value, signed: true))
         #expect(Money.percent(8) == f.percent(8))
-        #expect(Money.decimal2(0.52) == f.decimal2(0.52))
+        #expect(Money.coefficient(0.52) == f.coefficient(0.52))
     }
 
     @Test("Строка меню: вниз до целых евро", arguments: [(1_234.99, 1_234.0), (-0.5, -1.0), (-147.05, -148.0)])
@@ -102,6 +102,24 @@ struct RenderTests {
         #expect(ImageRenderer(content: ErrorMessageView(UserError(message: "Без подробностей")).frame(width: 300)).cgImage != nil)
     }
 
+    @Test("Пояснение порога и коэффициента рисуется (BBBAR_WIDGET_SNAPSHOTS — PNG в папку)")
+    func settingsHelp() throws {
+        // 420 — всплывающее окно на Mac, 360 — экран iPhone.
+        for width in [420.0, 360] {
+            let view = PointSettingsHelpView().padding(16).frame(width: width).background(Color.white)
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = 2
+            let image = try #require(renderer.cgImage)
+            #expect(image.height > 200)
+            if let dir = ProcessInfo.processInfo.environment["BBBAR_WIDGET_SNAPSHOTS"] {
+                #if os(macOS)
+                try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: dir).appendingPathComponent("settings-help-\(Int(width)).png"))
+                #endif
+            }
+        }
+    }
+
     @Test("Заголовок итога с месяцем на плашке рисуется")
     func profitTitle() {
         #expect(ImageRenderer(content: ProfitTitleView()).cgImage != nil)
@@ -144,7 +162,7 @@ struct RenderTests {
         for (revenue, threshold) in [(0.0, 10_600.0), (9_000, 10_600), (30_000, 10_600), (100, 0)] {
             #expect(ImageRenderer(content: ThresholdBar(revenue: revenue, threshold: threshold).frame(width: 200)).cgImage != nil)
         }
-        for status: AuthStatus in [.ok, .rejected("нет"), .noCredentials, .unknown] {
+        for status: AuthStatus in [.ok, .rejected(UserError(message: "нет")), .noCredentials, .unknown] {
             #expect(ImageRenderer(content: AuthDot(status: status)).cgImage != nil)
         }
     }

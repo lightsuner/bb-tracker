@@ -28,3 +28,12 @@ enum WidgetUpdater {
         return fresh
     }
 }
+
+/// Язык виджета — как в приложении (`WidgetSettings.language`, пишет `WidgetBridge`); без записи — язык системы.
+/// Задаётся перед каждой отрисовкой: приложение могло сменить язык, пока расширение работало.
+enum WidgetLanguage {
+    static func apply() {
+        let saved = SharedKeychain.group.flatMap { WidgetSettings.keychain(accessGroup: $0).load()?.language }
+        Localization.select(saved ?? AppLanguage.system())
+    }
+}

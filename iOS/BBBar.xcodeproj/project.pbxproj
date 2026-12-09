@@ -262,9 +262,10 @@
 				};
 			};
 			buildConfigurationList = BB0000000000000000000005 /* Build configuration list for PBXProject "BBBar" */;
-			developmentRegion = ru;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
+				en,
 				ru,
 				Base,
 			);

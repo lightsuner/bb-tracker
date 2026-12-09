@@ -7,6 +7,8 @@ struct RootView: View {
     @EnvironmentObject private var store: PointStore
     @EnvironmentObject private var dashboard: Dashboard
     @State private var showsSettings = false
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         NavigationStack {
@@ -38,7 +40,7 @@ struct RootView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showsSettings = true } label: { Label("Настройки", systemImage: "gearshape") }
+                    Button { showsSettings = true } label: { Label(L.settings, systemImage: "gearshape") }
                         .accessibilityIdentifier("settingsButton")
                 }
             }
@@ -57,14 +59,14 @@ struct RootView: View {
                 .accessibilityIdentifier("totalShare")
             HStack(spacing: 6) {
                 if dashboard.isRefreshing {
-                    Text("Обновляю…")
+                    Text(L.refreshing)
                 } else if let last = dashboard.lastRefresh {
-                    Text("по всем точкам, обновлено \(last.formatted(date: .omitted, time: .shortened))")
+                    Text(L.allPointsUpdated(last.formatted(date: .omitted, time: .shortened)))
                 } else {
-                    Text("по всем точкам")
+                    Text(L.allPoints)
                 }
                 if dashboard.isMock {
-                    Text("тестовые данные")
+                    Text(L.testData)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(.orange.opacity(0.25), in: Capsule())
                 }
@@ -77,8 +79,8 @@ struct RootView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Точек пока нет.")
-            Button("Добавить точку") { showsSettings = true }
+            Text(L.noPointsYet)
+            Button(L.addPoint) { showsSettings = true }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("addFirstPoint")
         }
@@ -87,8 +89,7 @@ struct RootView: View {
 
     private var footnote: some View {
         let rates = dashboard.ratesNote.map { " \($0)." } ?? ""
-        return Text("Прибыль точки = (выручка по картам за месяц − порог) × коэффициент точки; ваша прибыль = прибыль точки × ваш %."
-             + rates + " Чашки — число продаж по картам.")
+        return Text(L.formulaFootnote + rates + L.cupsFootnote)
             .font(.caption2)
             .foregroundStyle(.secondary)
             .padding(.top, 4)
@@ -100,6 +101,8 @@ struct PointScreen: View {
     let pointID: UUID
     @EnvironmentObject private var store: PointStore
     @EnvironmentObject private var dashboard: Dashboard
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
 
     var body: some View {
         ScrollView {
@@ -113,7 +116,7 @@ struct PointScreen: View {
                 .padding(16)
                 .navigationTitle(point.name)
             } else {
-                Text("Точка удалена").foregroundStyle(.secondary).padding()
+                Text(L.pointDeleted).foregroundStyle(.secondary).padding()
             }
         }
         .refreshable { await dashboard.refresh(manual: true) }

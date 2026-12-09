@@ -56,15 +56,19 @@ public struct SharedValue<Value: Codable> {
 public struct WidgetSettings: Codable, Equatable, Sendable {
     public var points: [CoffeePoint]
     public var signInRoute: Int?
+    /// Язык приложения: виджет показывает тексты на нём же. `nil` (записи прежних версий) — язык системы.
+    public var language: AppLanguage?
 
-    public init(points: [CoffeePoint], signInRoute: Int?) {
+    public init(points: [CoffeePoint], signInRoute: Int?, language: AppLanguage? = nil) {
         self.points = points
         self.signInRoute = signInRoute
+        self.language = language
     }
 
     @MainActor
-    public init(store: PointStore, baseURL: URL = MoMaClient.defaultBaseURL, routes: SignInRouteMemory = .shared) {
-        self.init(points: store.points, signInRoute: routes.index(for: baseURL))
+    public init(store: PointStore, baseURL: URL = MoMaClient.defaultBaseURL, routes: SignInRouteMemory = .shared,
+                language: AppLanguage? = nil) {
+        self.init(points: store.points, signInRoute: routes.index(for: baseURL), language: language)
     }
 
     public static func keychain(accessGroup: String) -> SharedValue<WidgetSettings> {

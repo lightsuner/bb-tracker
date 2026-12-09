@@ -47,7 +47,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <!-- По умолчанию только строка меню; в Dock появляется, пока открыто окно -->
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <key>CFBundleDevelopmentRegion</key><string>ru</string>
+    <!-- Языки интерфейса (тексты — в коде, BBBarCore/Localization.swift): системные кнопки и меню
+         берутся на языке системы, если он есть в списке, иначе на английском. -->
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
 </dict>
 </plist>
 PLIST

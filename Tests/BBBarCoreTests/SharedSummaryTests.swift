@@ -26,9 +26,9 @@ struct SharedSummaryTests {
         await dashboard.refresh()
 
         let summary = SharedSummary(dashboard: dashboard)
-        #expect(summary.total == 77.0)
+        #expect(summary.total == 78.4)
         #expect(summary.points.map(\.name) == ["A", "B"])
-        #expect(summary.points.map(\.profit) == [61.6, 15.4])
+        #expect(summary.points.map(\.profit) == [62.72, 15.68])
         #expect(summary.pointCount == 3)
         #expect(summary.totalScale == dashboard.totalScale)
         #expect(summary.points[0].scale == .point(a))

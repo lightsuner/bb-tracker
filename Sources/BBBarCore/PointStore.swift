@@ -228,18 +228,21 @@ public final class PointStore: ObservableObject {
         return PointStore(defaults: defaults, passwordStorage: passwordStorage, rejections: rejections)
     }
 
+    /// Отдельные настройки тестовых режимов (BBBAR_MOCK, тестовый сервер): ваши точки и выбор языка не трогаются.
+    public static var demoDefaults: UserDefaults { UserDefaults(suiteName: "com.turretlabs.bbbar.mock") ?? .standard }
+
     /// Хранилище для BBBAR_MOCK=1: условные точки в отдельных настройках, пароли в памяти.
     /// `BBBAR_MOCK_COUNT` — сколько точек (по умолчанию 3).
     /// `withPasswords` — тестовые пароли (для проверки на локальном тестовом сервере).
     public static func demo(withPasswords: Bool = false, count: Int? = nil) -> PointStore {
-        let defaults = UserDefaults(suiteName: "com.turretlabs.bbbar.mock") ?? .standard
+        let defaults = demoDefaults
         defaults.removeObject(forKey: pointsKey)
         defaults.removeObject(forKey: coefficientKey)
         defaults.removeObject(forKey: rejectedKey)
         let store = PointStore(defaults: defaults, passwordStorage: .memory)
         let count = count ?? Int(ProcessInfo.processInfo.environment["BBBAR_MOCK_COUNT"] ?? "") ?? 3
         store.points = (1...max(count, 1)).map {
-            CoffeePoint(name: "Тестовая точка \($0)", username: "demo\($0)", sharePercent: 10)
+            CoffeePoint(name: L.mockPointName($0), username: "demo\($0)", sharePercent: 10)
         }
         if withPasswords {
             store.passwords = Dictionary(uniqueKeysWithValues: store.points.map { ($0.id, "demo") })
