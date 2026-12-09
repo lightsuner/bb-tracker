@@ -28,7 +28,7 @@ if [[ "$WHAT" == all || "$WHAT" == ios ]]; then
     echo "== iOS Simulator: $SIM"
     # Тесты Keychain там пропускаются (↷): без приложения-хозяина нет прав на Keychain.
     xcodebuild test \
-        -scheme BBBar-Package \
+        -scheme BBTracker-Package \
         -destination "platform=iOS Simulator,name=$SIM" \
         -derivedDataPath .build/xcode-ios 2>&1 \
         | grep -E '✘|↷|Test run with|error:|\*\* TEST'
@@ -37,8 +37,8 @@ fi
 if [[ "$WHAT" == all || "$WHAT" == phone ]]; then
     echo "== iPhone app: $SIM"
     xcodebuild test \
-        -project iOS/BBBar.xcodeproj \
-        -scheme BBBarPhone \
+        -project iOS/BBTracker.xcodeproj \
+        -scheme BBTrackerPhone \
         -destination "platform=iOS Simulator,name=$SIM" \
         -derivedDataPath .build/xcode-phone 2>&1 \
         | grep -E '✘|↷|Test run with|Test Case .*(passed|failed)|error:|\*\* TEST'

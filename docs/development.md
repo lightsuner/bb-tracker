@@ -1,9 +1,9 @@
 # Developing BB Tracker
 
-How to build, test and release BB Tracker. The project's internal name is **BBBar**: you will see it in module, target and script names. Rules for AI agents are in [AGENTS.md](../AGENTS.md) (in Russian); where the profit formula comes from is in [profit-model.md](profit-model.md).
+How to build, test and release BB Tracker. The project's internal name is **BBTracker**: you will see it in module, target and script names. Rules for AI agents are in [AGENTS.md](../AGENTS.md) (in Russian); where the profit formula comes from is in [profit-model.md](profit-model.md).
 
 - macOS 13+, universal (Apple Silicon + Intel), about 2 MB, Swift 6 + SwiftUI, no third-party libraries.
-- iPhone app: iOS 17+, shares the logic (`BBBarCore`) and UI pieces (`BBBarUI`) with the Mac app.
+- iPhone app: iOS 17+, shares the logic (`BBTrackerCore`) and UI pieces (`BBTrackerUI`) with the Mac app.
 - Passwords are stored in the Keychain; access tokens live only in memory.
 
 ## Build and run
@@ -12,28 +12,28 @@ How to build, test and release BB Tracker. The project's internal name is **BBBa
 ./scripts/install.sh
 ```
 
-Builds `build/BB Tracker.app` (universal; signed with the local "BBBar Local Signing" certificate if it is in your Keychain, ad-hoc otherwise), quits the running copy, installs the app to `/Applications` and launches it. A copy installed under the old name (`/Applications/BBBar.app`) is removed.
+Builds `build/BB Tracker.app` (universal; signed with the local "BBTracker Local Signing" certificate if it is in your Keychain (an older "BBBar Local Signing" also works), ad-hoc otherwise), quits the running copy, installs the app to `/Applications` and launches it. A copy installed under the old name (`/Applications/BBBar.app`) is removed.
 
 Build only, without installing: `./scripts/build-app.sh` (set the version with `VERSION=1.2.3`, default 0.1.0). Works with Xcode or with the Command Line Tools alone.
 
 On first launch the app adds itself to login items (you can turn this off in Settings). Then: ⚙︎ → **Add point**. A point is saved only after a successful sign-in.
 
-In Xcode: `open Package.swift`, the `BBBar` scheme runs the app, ⌘U runs the tests.
+In Xcode: `open Package.swift`, the `BBTracker` scheme runs the app, ⌘U runs the tests.
 
 ## Test data
 
 A mode without real logins, with test points. It does not touch your settings or passwords:
 
 ```bash
-BBBAR_MOCK=1 ".build/debug/BBBar"
+BBTRACKER_MOCK=1 ".build/debug/BBTracker"
 ```
 
-- `BBBAR_MOCK_COUNT=4`: number of points (default 3);
-- `BBBAR_MOCK_DAY=31`: day of the current month for test data (monthly revenue grows towards the end of the month);
-- `BBBAR_LANGUAGE=en|ru`: interface language;
-- `BBBAR_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBBAR_SNAPSHOT_VIEW=main` renders the app window);
-- `BBBAR_OPEN_WINDOW=main`: open the window at launch.
-- iPhone only: `BBBAR_SNAPSHOT_VIEW=widgets` shows both widget sizes on a Home Screen-like background (for screenshots).
+- `BBTRACKER_MOCK_COUNT=4`: number of points (default 3);
+- `BBTRACKER_MOCK_DAY=31`: day of the current month for test data (monthly revenue grows towards the end of the month);
+- `BBTRACKER_LANGUAGE=en|ru`: interface language;
+- `BBTRACKER_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBTRACKER_SNAPSHOT_VIEW=main` renders the app window);
+- `BBTRACKER_OPEN_WINDOW=main`: open the window at launch.
+- iPhone only: `BBTRACKER_SNAPSHOT_VIEW=widgets` shows both widget sizes on a Home Screen-like background (for screenshots).
 
 `./scripts/screenshots.sh` regenerates the README images in `docs/images`: the app window in light and dark mode, the menu bar panel, the iPhone screen and the iPhone widgets, in English and Russian. The window is captured with `screencapture`, so your terminal needs the Screen Recording permission. The iPhone screen is captured in the simulator (`SIMULATOR`, default iPhone 17 Pro; `SKIP_IPHONE=1` skips it).
 
@@ -45,13 +45,13 @@ BBBAR_MOCK=1 ".build/debug/BBBar"
 
 Runs everything: macOS, the package in the iOS simulator and the iPhone app (`mac`, `ios`, `phone` run them separately). Logic only: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` (needs Xcode: the tests use Swift Testing).
 
-The tests cover `BBBarCore`: the profit formula and cents, the money color scale, the threshold bar, number formatting, parsing of the server's widgets, ECB exchange rates, currency conversion, the API client against a local stub server (sign-in variants, token refresh), points and passwords (memory and Keychain), refresh logic (totals, rejected sign-in, last good snapshot, coefficient changes) and languages.
+The tests cover `BBTrackerCore`: the profit formula and cents, the money color scale, the threshold bar, number formatting, parsing of the server's widgets, ECB exchange rates, currency conversion, the API client against a local stub server (sign-in variants, token refresh), points and passwords (memory and Keychain), refresh logic (totals, rejected sign-in, last good snapshot, coefficient changes) and languages.
 
 A stress test (leaks, memory, speed) against a local fake server is described in [AGENTS.md](../AGENTS.md).
 
 ## iPhone
 
-The iPhone app with its widget lives in `iOS/BBBar.xcodeproj`, target and scheme `BBBarPhone`.
+The iPhone app with its widget lives in `iOS/BBTracker.xcodeproj`, target and scheme `BBTrackerPhone`.
 
 ```bash
 ./scripts/install-ios.sh
@@ -99,5 +99,5 @@ Without that, the shortest install is a separate tap repository named `homebrew-
 ## Known issues
 
 - **The menu bar icon may be hidden.** When the menu bar is crowded (an active app with a long menu, such as Xcode), macOS hides some icons. Switch to Finder or free up space.
-- **Keychain prompts.** All passwords are stored in one Keychain item and read once per launch. Local builds are signed with the self-signed "BBBar Local Signing" certificate, releases are signed ad-hoc. After every new build macOS asks once for access to the passwords: without a Team ID the Keychain ties the item to the hash of that build (`cdhash:` partition). Without rebuilds there are no prompts after **Always Allow**. Only a signature with a Team ID (Apple Development or Developer ID) removes the prompts across builds.
+- **Keychain prompts.** All passwords are stored in one Keychain item and read once per launch. Local builds are signed with the self-signed "BBTracker Local Signing" certificate, releases are signed ad-hoc. After every new build macOS asks once for access to the passwords: without a Team ID the Keychain ties the item to the hash of that build (`cdhash:` partition). Without rebuilds there are no prompts after **Always Allow**. Only a signature with a Team ID (Apple Development or Developer ID) removes the prompts across builds.
 - **Gatekeeper.** Releases are not notarized, so after installing or updating macOS blocks the first launch: System Settings → Privacy & Security → **Open Anyway**.

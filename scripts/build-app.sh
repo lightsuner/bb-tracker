@@ -1,5 +1,5 @@
 #!/bin/bash
-# Собирает «build/BB Tracker.app» (внутреннее имя проекта — BBBar) — Universal (Apple Silicon + Intel), macOS 13+.
+# Собирает «build/BB Tracker.app» (внутреннее имя проекта — BBTracker) — Universal (Apple Silicon + Intel), macOS 13+.
 # Работает и с Xcode, и только с Command Line Tools.
 set -euo pipefail
 
@@ -9,8 +9,8 @@ APP="$ROOT/build/BB Tracker.app"
 VERSION="${VERSION:-0.1.0}"
 
 build_arch() {
-    swift build -c release --product BBBar --triple "$1-apple-macosx13.0" --scratch-path "$ROOT/.build/$1" >&2
-    echo "$ROOT/.build/$1/release/BBBar"
+    swift build -c release --product BBTracker --triple "$1-apple-macosx13.0" --scratch-path "$ROOT/.build/$1" >&2
+    echo "$ROOT/.build/$1/release/BBTracker"
 }
 
 echo "→ arm64" >&2
@@ -25,9 +25,9 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-lipo -create "$ARM" "$X86" -output "$APP/Contents/MacOS/BBBar"
+lipo -create "$ARM" "$X86" -output "$APP/Contents/MacOS/BBTracker"
 # Убираем отладочные символы: бинарник меньше, меньше памяти на загрузку.
-strip -x "$APP/Contents/MacOS/BBBar"
+strip -x "$APP/Contents/MacOS/BBTracker"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -38,7 +38,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.turretlabs.bbbar</string>
     <key>CFBundleName</key><string>BB Tracker</string>
     <key>CFBundleDisplayName</key><string>BB Tracker</string>
-    <key>CFBundleExecutable</key><string>BBBar</string>
+    <key>CFBundleExecutable</key><string>BBTracker</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
@@ -47,7 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <!-- По умолчанию только строка меню; в Dock появляется, пока открыто окно -->
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
-    <!-- Языки интерфейса (тексты — в коде, BBBarCore/Localization.swift): системные кнопки и меню
+    <!-- Языки интерфейса (тексты — в коде, BBTrackerCore/Localization.swift): системные кнопки и меню
          берутся на языке системы, если он есть в списке, иначе на английском. -->
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>ru</string></array>
@@ -55,11 +55,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Подпись. По умолчанию — локальный сертификат «BBBar Local Signing» из Keychain (если есть):
+# Подпись. По умолчанию — локальный сертификат «BBTracker Local Signing» из Keychain (если есть;
+# созданный раньше «BBBar Local Signing» тоже подходит):
 # подпись стабильна, но без Team ID Keychain всё равно один раз спрашивает доступ после каждой пересборки
 # (запись привязана к cdhash сборки). Без запроса — только подпись с Team ID (Apple Development).
 # Без сертификата — ad-hoc. Для раздачи другим нужна подпись Developer ID + нотаризация.
-SIGN_IDENTITY="${SIGN_IDENTITY:-BBBar Local Signing}"
+if [ -z "${SIGN_IDENTITY:-}" ]; then
+    SIGN_IDENTITY="BBTracker Local Signing"
+    if ! security find-certificate -c "$SIGN_IDENTITY" >/dev/null 2>&1 \
+        && security find-certificate -c "BBBar Local Signing" >/dev/null 2>&1; then
+        SIGN_IDENTITY="BBBar Local Signing"
+    fi
+fi
 if security find-certificate -c "$SIGN_IDENTITY" >/dev/null 2>&1; then
     codesign --force --sign "$SIGN_IDENTITY" --options runtime "$APP"
     echo "Signature: $SIGN_IDENTITY" >&2
@@ -69,4 +76,4 @@ else
 fi
 
 echo "Done: $APP" >&2
-lipo -archs "$APP/Contents/MacOS/BBBar" >&2
+lipo -archs "$APP/Contents/MacOS/BBTracker" >&2
