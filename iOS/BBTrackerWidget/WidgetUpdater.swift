@@ -16,7 +16,7 @@ enum WidgetUpdater {
             makeStore: { settings in
                 PointStore.mirror(
                     settings,
-                    defaults: UserDefaults(suiteName: "com.turretlabs.bbbar.widget.mirror") ?? .standard,
+                    defaults: UserDefaults(suiteName: "com.turretlabs.bbtracker.widget.mirror") ?? .standard,
                     passwordStorage: .keychain(accessGroup: group),
                     rejections: .shared(SharedKeychain.rejections(accessGroup: group))
                 )

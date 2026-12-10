@@ -48,7 +48,7 @@ struct SummaryProvider: TimelineProvider {
 
 struct SummaryWidget: Widget {
     /// Не менять: по этому имени iOS находит уже добавленные на экран виджеты (новое имя убрало бы их).
-    static let kind = "BBBarSummary"
+    static let kind = "BBTrackerSummary"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: SummaryProvider()) { entry in

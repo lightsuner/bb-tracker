@@ -13,7 +13,7 @@
 	<!-- Фоновое обновление: BackgroundRefresh.taskIdentifier в BBTrackerCore. -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.turretlabs.bbbar.refresh</string>
+		<string>com.turretlabs.bbtracker.refresh</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

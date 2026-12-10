@@ -73,7 +73,7 @@ APP="$DERIVED/Build/Products/Release-iphoneos/BBTrackerPhone.app"
 echo "== Installing"
 xcrun devicectl device install app --device "$DEVICE_ID" "$APP"
 echo "== Launching"
-if ! xcrun devicectl device process launch --device "$DEVICE_ID" com.turretlabs.bbbar; then
+if ! xcrun devicectl device process launch --device "$DEVICE_ID" com.turretlabs.bbtracker; then
     echo "The app did not launch. With a free Apple ID, trust the developer on the phone once:" >&2
     echo "Settings → General → VPN & Device Management → your Apple ID → Trust." >&2
     exit 1

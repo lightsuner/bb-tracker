@@ -18,6 +18,8 @@ struct BBTrackerPhoneApp: App {
         let isMock = env["BBTRACKER_MOCK"] == "1"
         let testServer = Dashboard.Configuration.testServerURL(env) != nil
         let configuration = Dashboard.Configuration.fromEnvironment()
+        // Данные прежней версии (bundle id com.turretlabs.bbbar) — до чтения настроек и паролей.
+        if !isMock && !testServer, let group = SharedKeychain.group { PhoneMigration.run(group: group) }
         // Язык — до первого текста (и до имён тестовых точек). В тестовых режимах выбор — в их отдельных настройках.
         let language = LanguageSettings(defaults: isMock || testServer ? PointStore.demoDefaults : .standard,
                                         forced: configuration.language)

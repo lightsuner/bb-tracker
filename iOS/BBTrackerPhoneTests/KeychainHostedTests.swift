@@ -115,7 +115,7 @@ struct SharedSummaryKeychainTests {
         defer { try? KeychainStore.delete(account: account) }
         try KeychainStore.saveAll([UUID(): "secret"], account: account)
         let saved = try #require(group(service: KeychainStore.service, account: account))
-        #expect(saved.hasSuffix(".com.turretlabs.bbbar"))
+        #expect(saved.hasSuffix(".com.turretlabs.bbtracker"))
     }
 
     @Test("Старая запись паролей переезжает в общую группу целиком, пароли не теряются")
@@ -126,7 +126,7 @@ struct SharedSummaryKeychainTests {
         let point = CoffeePoint(name: "K", username: "k", sharePercent: 8)
         // Как сохраняло приложение до виджета с обновлением: основная группа.
         try KeychainStore.saveAll([point.id: "old-secret"], account: account)
-        #expect(group(service: KeychainStore.service, account: account)?.hasSuffix(".com.turretlabs.bbbar") == true)
+        #expect(group(service: KeychainStore.service, account: account)?.hasSuffix(".com.turretlabs.bbtracker") == true)
 
         let store = PointStore(defaults: UserDefaults(suiteName: "bbbar.tests.\(UUID().uuidString)")!,
                                passwordStorage: .keychain(account: account, accessGroup: shared))
@@ -139,11 +139,43 @@ struct SharedSummaryKeychainTests {
         #expect(try KeychainStore.loadAll(account: account, accessGroup: shared) == [point.id: "new-secret"])
     }
 
+    @Test("Перенос с прежнего bundle id: записи из старой общей группы — в новую, точки — в настройки")
+    func phoneMigration() throws {
+        let shared = try #require(SharedKeychain.group)
+        let prefix = String(shared.split(separator: ".")[0])
+        let legacyShared = "\(prefix).com.turretlabs.bbbar.shared"
+        let tag = UUID().uuidString
+        let passwords = PhoneMigration.Item(legacyService: "com.turretlabs.bbbar.tests.pw.\(tag)",
+                                            service: "com.turretlabs.bbtracker.tests.pw.\(tag)", account: "credentials", alsoAppGroup: true)
+        let settings = PhoneMigration.Item(legacyService: "com.turretlabs.bbbar.tests.ws.\(tag)",
+                                           service: "com.turretlabs.bbtracker.tests.ws.\(tag)", account: "default")
+        defer {
+            for item in [passwords, settings] {
+                try? KeychainStore.delete(service: item.service, account: item.account, accessGroup: shared)
+                try? KeychainStore.delete(service: item.legacyService, account: item.account, accessGroup: legacyShared)
+            }
+        }
+        let point = CoffeePoint(name: "K", username: "k", sharePercent: 8)
+        try KeychainStore.saveAll([point.id: "old-secret"], service: passwords.legacyService, account: "credentials", accessGroup: legacyShared)
+        SharedValue<WidgetSettings>.keychain(service: settings.legacyService, accessGroup: legacyShared, label: "tests")
+            .save(WidgetSettings(points: [point], signInRoute: 0))
+
+        let defaults = UserDefaults(suiteName: "bbtracker.tests.\(tag)")!
+        #expect(PhoneMigration.run(group: shared, defaults: defaults, items: [passwords, settings],
+                                   settingsService: settings.service, preferredLanguages: { ["en"] }))
+        #expect(try KeychainStore.loadAll(service: passwords.service, account: "credentials", accessGroup: shared) == [point.id: "old-secret"])
+        #expect(!KeychainStore.exists(service: passwords.legacyService, account: "credentials", accessGroup: legacyShared))
+        #expect(PointStore(defaults: defaults, passwordStorage: .memory).points == [point])
+        #expect(SignInRouteMemory(defaults: defaults).index(for: MoMaClient.defaultBaseURL) == 0)
+        // Второй запуск ничего не делает.
+        #expect(PhoneMigration.run(group: shared, defaults: defaults, items: [passwords, settings], settingsService: settings.service))
+    }
+
     @Test("Отказы во входе — общая запись: другой экземпляр (виджет) видит их без перезапуска")
     func sharedRejections() throws {
         let shared = try #require(SharedKeychain.group)
         let value = SharedValue<[String: String]>.keychain(
-            service: "com.turretlabs.bbbar.tests.\(UUID().uuidString)", accessGroup: shared, label: "tests")
+            service: "com.turretlabs.bbtracker.tests.\(UUID().uuidString)", accessGroup: shared, label: "tests")
         defer { value.save(nil) }
         let defaults = UserDefaults(suiteName: "bbbar.tests.\(UUID().uuidString)")!
         let app = PointStore(defaults: defaults, passwordStorage: .memory, rejections: .shared(value))

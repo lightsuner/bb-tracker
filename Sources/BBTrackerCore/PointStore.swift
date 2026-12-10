@@ -9,7 +9,9 @@ public final class PointStore: ObservableObject {
     public enum PasswordStorage: Sendable {
         /// Keychain, одна запись. Для тестов — своя запись (`account`).
         /// `accessGroup` — группа Keychain (iPhone: общая с виджетом, чтобы виджет сам обновлял данные).
-        case keychain(service: String = KeychainStore.service, account: String = KeychainStore.credentialsAccount, accessGroup: String? = nil)
+        /// `legacyService` — запись прежних версий: переносится в эту при первом чтении (`nil` — не искать).
+        case keychain(service: String = KeychainStore.service, account: String = KeychainStore.credentialsAccount, accessGroup: String? = nil,
+                      legacyService: String? = KeychainStore.legacyService)
         /// Только в памяти (тестовый режим и тесты).
         case memory
     }
@@ -132,12 +134,15 @@ public final class PointStore: ObservableObject {
     /// Читает все пароли одной записью (один раз за запуск).
     private func loadedPasswords() throws -> [UUID: String] {
         if let passwords { return passwords }
-        guard case .keychain(let service, let account, let group) = storage else {
+        guard case .keychain(let service, let account, let group, let legacyService) = storage else {
             passwords = [:]
             return [:]
         }
         if let keychainFailure { throw keychainFailure }
         do {
+            // Mac: пароли прежних версий (до смены bundle id) — в текущую запись, один запрос доступа.
+            // iPhone переносит свои записи раньше, при запуске (`PhoneMigration`).
+            if let legacyService, group == nil { try KeychainStore.migrateLegacy(from: legacyService, to: service, account: account) }
             // iPhone: запись, сохранённую до виджета с обновлением, переносим в общую группу.
             if let group { KeychainStore.moveToAccessGroup(group, service: service, account: account) }
             // Если перенос не удался — читаем старую запись, чтобы пароли не «пропали»; новые сохранятся в общую.
@@ -163,7 +168,7 @@ public final class PointStore: ObservableObject {
     }
 
     private func storePasswords(_ updated: [UUID: String]) throws {
-        if case .keychain(let service, let account, let group) = storage {
+        if case .keychain(let service, let account, let group, _) = storage {
             try KeychainStore.saveAll(updated, service: service, account: account, accessGroup: group)
         }
         passwords = updated
@@ -229,7 +234,7 @@ public final class PointStore: ObservableObject {
     }
 
     /// Отдельные настройки тестовых режимов (BBTRACKER_MOCK, тестовый сервер): ваши точки и выбор языка не трогаются.
-    public static var demoDefaults: UserDefaults { UserDefaults(suiteName: "com.turretlabs.bbbar.mock") ?? .standard }
+    public static var demoDefaults: UserDefaults { UserDefaults(suiteName: "com.turretlabs.bbtracker.mock") ?? .standard }
 
     /// Хранилище для BBTRACKER_MOCK=1: условные точки в отдельных настройках, пароли в памяти.
     /// `BBTRACKER_MOCK_COUNT` — сколько точек (по умолчанию 3).

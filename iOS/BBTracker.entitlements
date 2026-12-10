@@ -2,11 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Первая группа — основная (по умолчанию). Вторая — общая с виджетом: пароли MoMa, отказы во входе, точки и сводка (виджет сам обновляет данные). -->
+	<!-- Первая группа — основная (по умолчанию). Вторая — общая с виджетом: пароли MoMa, отказы во входе, точки и сводка (виджет сам обновляет данные).
+	     Две последние — группы версий до смены bundle id (com.turretlabs.bbbar): из них PhoneMigration переносит записи при первом запуске. -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>$(AppIdentifierPrefix)com.turretlabs.bbbar</string>
+		<string>$(AppIdentifierPrefix)com.turretlabs.bbtracker</string>
+		<string>$(AppIdentifierPrefix)com.turretlabs.bbtracker.shared</string>
 		<string>$(AppIdentifierPrefix)com.turretlabs.bbbar.shared</string>
+		<string>$(AppIdentifierPrefix)com.turretlabs.bbbar</string>
 	</array>
 </dict>
 </plist>

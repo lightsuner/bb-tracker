@@ -10,7 +10,7 @@ struct BackgroundRefreshTests {
     func schedule() {
         let now = Date(timeIntervalSince1970: 1_796_000_000)
         #expect(BackgroundRefresh.earliestBeginDate(after: now).timeIntervalSince(now) == 15 * 60)
-        #expect(BackgroundRefresh.taskIdentifier == "com.turretlabs.bbbar.refresh")
+        #expect(BackgroundRefresh.taskIdentifier == "com.turretlabs.bbtracker.refresh")
     }
 
     @Test("Ждёт конца обновления, даже если оно уже шло")

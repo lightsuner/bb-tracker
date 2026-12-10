@@ -5,6 +5,7 @@ How to build, test and release BB Tracker. The project's internal name is **BBTr
 - macOS 13+, universal (Apple Silicon + Intel), about 2 MB, Swift 6 + SwiftUI, no third-party libraries.
 - iPhone app: iOS 17+, shares the logic (`BBTrackerCore`) and UI pieces (`BBTrackerUI`) with the Mac app.
 - Passwords are stored in the Keychain; access tokens live only in memory.
+- The bundle id is `com.turretlabs.bbtracker` (Mac and iPhone). Versions before it used `com.turretlabs.bbbar`: on the first launch the Mac app copies their settings and moves the Keychain item with the passwords, and the iPhone app moves the shared Keychain items and restores the points from them. After that the old iPhone app and its widget can be deleted.
 
 ## Build and run
 

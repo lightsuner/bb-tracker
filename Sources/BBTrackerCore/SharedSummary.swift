@@ -99,12 +99,12 @@ public struct SharedSummary: Codable, Equatable, Sendable {
 /// Где лежит сводка для виджета.
 ///
 /// На iPhone — отдельная запись Keychain в общей группе приложения и виджета
-/// (`<Team ID>.com.turretlabs.bbbar.shared`): App Group бесплатному Apple ID недоступна, а общая связка ключей — да.
+/// (`<Team ID>.com.turretlabs.bbtracker.shared`): App Group бесплатному Apple ID недоступна, а общая связка ключей — да.
 /// В той же группе — пароли (виджет сам входит в MoMa), отказы во входе и `WidgetSettings`.
 /// В тестах — `UserDefaults`.
 public struct SharedSummaryStore {
-    public static let service = "com.turretlabs.bbbar.widget-summary"
-    public static let sharedGroupSuffix = "com.turretlabs.bbbar.shared"
+    public static let service = "\(AppIdentity.id).widget-summary"
+    public static let sharedGroupSuffix = "\(AppIdentity.id).shared"
     static let key = "sharedSummary.v1"
 
     private let read: () -> Data?
@@ -204,7 +204,7 @@ struct SharedKeychainItem {
     static func appIdentifierPrefix() -> String? {
         let probe: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "com.turretlabs.bbbar.probe",
+            kSecAttrService as String: "\(AppIdentity.id).probe",
             kSecAttrAccount as String: "probe",
         ]
         SecItemDelete(probe as CFDictionary)

@@ -1,6 +1,7 @@
 import Foundation
 
-/// Общая группа Keychain приложения и виджета на iPhone: `<Team ID>.com.turretlabs.bbbar.shared`.
+/// Общая группа Keychain приложения и виджета на iPhone: `<Team ID>.com.turretlabs.bbtracker.shared`
+/// (у версий до смены bundle id — `<Team ID>.com.turretlabs.bbbar.shared`, см. `PhoneMigration`).
 /// App Group бесплатному Apple ID недоступна, поэтому всё общее — записи Keychain в этой группе:
 /// пароли, отказы во входе, `WidgetSettings` и `SharedSummary`.
 public enum SharedKeychain {
@@ -9,9 +10,11 @@ public enum SharedKeychain {
     /// Полное имя группы; `nil` на Mac и без прав на Keychain. Узнаётся один раз за запуск.
     public static let group: String? = SharedKeychainItem.appIdentifierPrefix().map { "\($0).\(groupSuffix)" }
 
+    public static let rejectionsService = "\(AppIdentity.id).sign-in-rejections"
+
     /// Отказы во входе — одна запись на приложение и виджет.
     public static func rejections(accessGroup: String) -> SharedValue<[String: String]> {
-        .keychain(service: "com.turretlabs.bbbar.sign-in-rejections", accessGroup: accessGroup,
+        .keychain(service: rejectionsService, accessGroup: accessGroup,
                   label: "BB Tracker: sign-in rejections")
     }
 }
@@ -71,8 +74,10 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
         self.init(points: store.points, signInRoute: routes.index(for: baseURL), language: language)
     }
 
+    public static let service = "\(AppIdentity.id).widget-settings"
+
     public static func keychain(accessGroup: String) -> SharedValue<WidgetSettings> {
-        .keychain(service: "com.turretlabs.bbbar.widget-settings", accessGroup: accessGroup,
+        .keychain(service: service, accessGroup: accessGroup,
                   label: "BB Tracker: widget settings")
     }
 }

@@ -33,6 +33,19 @@ struct SettingsMigrationTests {
         #expect(defaults.object(forKey: "profitPerEuro") == nil)
     }
 
+    @Test("Два прежних домена: точки берутся из более нового, второй ничего не перетирает")
+    func newerDomainWins() {
+        let defaults = makeDefaults()
+        let newer: [String: Any] = ["points.v1": Data("[2]".utf8), "appLanguage": "ru"]
+        let older: [String: Any] = ["points.v1": Data("[1]".utf8), "profitPerEuro": 0.6]
+        #expect(SettingsMigration.migrate(legacy: newer, into: defaults, from: AppIdentity.legacyID))
+        #expect(!SettingsMigration.migrate(legacy: older, into: defaults, from: AppIdentity.olderLegacyID))
+        #expect(defaults.data(forKey: "points.v1") == Data("[2]".utf8))
+        #expect(defaults.string(forKey: "appLanguage") == "ru")
+        #expect(defaults.object(forKey: "profitPerEuro") == nil)
+        #expect(SettingsMigration.legacyDomains == ["com.turretlabs.bbbar", "com.bestbarista.bbbar"])
+    }
+
     @Test("Старые настройки другого домена читаются через persistentDomain")
     func readsOtherDomain() {
         let name = "bbbar.tests.\(UUID().uuidString)"

@@ -16,16 +16,19 @@ cask "bb-tracker" do
 
   app "BB Tracker.app"
 
-  uninstall quit: "com.turretlabs.bbbar"
+  uninstall quit:   "com.turretlabs.bbtracker",
+            signal: [["TERM", "com.turretlabs.bbtracker"]]
 
   zap trash: [
     "~/Library/Preferences/com.turretlabs.bbbar.mock.plist",
     "~/Library/Preferences/com.turretlabs.bbbar.plist",
+    "~/Library/Preferences/com.turretlabs.bbtracker.mock.plist",
+    "~/Library/Preferences/com.turretlabs.bbtracker.plist",
   ]
 
   caveats <<~EOS
     BB Tracker is not notarized by Apple. If macOS blocks the first launch, open
     System Settings → Privacy & Security and click "Open Anyway" next to BB Tracker.
-    Passwords stay in the Keychain (com.turretlabs.bbbar.passwords) after uninstalling.
+    Passwords stay in the Keychain (com.turretlabs.bbtracker.passwords) after uninstalling.
   EOS
 end
