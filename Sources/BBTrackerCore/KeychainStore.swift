@@ -11,7 +11,7 @@ public enum KeychainStore {
     /// Запись со всеми паролями.
     public static let credentialsAccount = "credentials"
     /// Название записи в «Связке ключей» (по-английски).
-    public static let itemLabel = "BB Tracker: MoMa passwords"
+    public static let itemLabel = "BB Tracker"
 
     public enum KeychainError: LocalizedError {
         case unexpectedStatus(OSStatus)

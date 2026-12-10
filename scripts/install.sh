@@ -12,7 +12,7 @@ LEGACY="/Applications/BBBar.app"
 ./scripts/build-app.sh
 
 # Закрываем любую запущенную копию (из build/ или из /Applications, под старым или новым именем).
-pkill -f '\.app/Contents/MacOS/(BBTracker|BBBar)$' 2>/dev/null || true
+pkill -f '\.app/Contents/MacOS/(BB Tracker|BBTracker|BBBar)$' 2>/dev/null || true
 sleep 1
 
 rm -rf "$DEST"

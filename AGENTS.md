@@ -6,7 +6,7 @@
 
 BBTracker — приложение для macOS в строке меню: выручка кофе-точек из MoMa и доля владельца в прибыли за месяц. Swift 6 + SwiftUI, macOS 13+, Universal (arm64 + x86_64), без сторонних зависимостей. Есть версия для iPhone (iOS 17+): `iOS/BBTracker.xcodeproj`, общие `BBTrackerCore` и `BBTrackerUI`; план и статус — [docs/ios-plan.md](docs/ios-plan.md).
 
-**Название на экране — «BB Tracker»** (Mac и iPhone: Dock, окна, меню, `CFBundleName`, на диске — «BB Tracker.app»). BBTracker — внутреннее имя проекта (модули, цели, исполняемый файл, скрипты, переменные `BBTRACKER_*`); старое имя BBBar в коде и документах не использовать. Исключения, которые нельзя менять, иначе пропадут данные пользователя: bundle id и идентификаторы Keychain (`com.turretlabs.bbbar…`), `kind` виджета iPhone (`BBBarSummary`), старые пути и сертификат в `install.sh`/`build-app.sh` (для перехода).
+**Название на экране — «BB Tracker»** (Mac и iPhone: Dock, окна, меню, `CFBundleName`, на диске — «BB Tracker.app»). Исполняемый файл в «BB Tracker.app» тоже «BB Tracker» (его имя macOS показывает в запросе доступа к Keychain), запись в Keychain — «BB Tracker». BBTracker — внутреннее имя проекта (модули, цели, продукт пакета, скрипты, переменные `BBTRACKER_*`); старое имя BBBar в коде и документах не использовать. Исключения, которые нельзя менять, иначе пропадут данные пользователя: bundle id и идентификаторы Keychain (`com.turretlabs.bbbar…`), `kind` виджета iPhone (`BBBarSummary`), старые пути и сертификат в `install.sh`/`build-app.sh` (для перехода).
 
 Как приложение должно работать — [docs/spec.md](docs/spec.md).
 
@@ -34,7 +34,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тест
 BBTRACKER_MOCK=1 BBTRACKER_MOCK_COUNT=4 .build/debug/BBTracker                                   # тестовые точки
 BBTRACKER_MOCK=1 BBTRACKER_SNAPSHOT=/tmp/menu.png .build/debug/BBTracker                         # панель меню в PNG
 BBTRACKER_MOCK=1 BBTRACKER_SNAPSHOT_VIEW=main BBTRACKER_SNAPSHOT=/tmp/main.png .build/debug/BBTracker  # окно приложения в PNG
-BBTRACKER_MOCK=1 BBTRACKER_OPEN_WINDOW=main "build/BB Tracker.app/Contents/MacOS/BBTracker"      # открыть окно при запуске
+BBTRACKER_MOCK=1 BBTRACKER_OPEN_WINDOW=main "build/BB Tracker.app/Contents/MacOS/BB Tracker"     # открыть окно при запуске
 BBTRACKER_MOCK=1 BBTRACKER_LANGUAGE=en BBTRACKER_SNAPSHOT=/tmp/menu-en.png .build/debug/BBTracker     # язык en|ru (только тестовые режимы)
 BBTRACKER_MOCK=1 BBTRACKER_MOCK_DAY=31 BBTRACKER_SNAPSHOT=/tmp/menu.png .build/debug/BBTracker       # тестовые данные на заданный день месяца
 # iPhone: BBTRACKER_MOCK=1 BBTRACKER_SNAPSHOT_VIEW=widgets — виджеты на фоне домашнего экрана (WidgetGalleryView, для снимков)

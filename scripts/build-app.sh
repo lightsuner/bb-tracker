@@ -25,9 +25,11 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-lipo -create "$ARM" "$X86" -output "$APP/Contents/MacOS/BBTracker"
+# Исполняемый файл называется как приложение: это имя macOS показывает в запросе доступа к Keychain
+# («BB Tracker хочет использовать…») и в «Мониторинге системы».
+lipo -create "$ARM" "$X86" -output "$APP/Contents/MacOS/BB Tracker"
 # Убираем отладочные символы: бинарник меньше, меньше памяти на загрузку.
-strip -x "$APP/Contents/MacOS/BBTracker"
+strip -x "$APP/Contents/MacOS/BB Tracker"
 cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -38,7 +40,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>com.turretlabs.bbbar</string>
     <key>CFBundleName</key><string>BB Tracker</string>
     <key>CFBundleDisplayName</key><string>BB Tracker</string>
-    <key>CFBundleExecutable</key><string>BBTracker</string>
+    <key>CFBundleExecutable</key><string>BB Tracker</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
@@ -76,4 +78,4 @@ else
 fi
 
 echo "Done: $APP" >&2
-lipo -archs "$APP/Contents/MacOS/BBTracker" >&2
+lipo -archs "$APP/Contents/MacOS/BB Tracker" >&2
