@@ -93,59 +93,6 @@ struct PointStoreTests {
         #expect(try KeychainStore.loadAll(account: account) == [:])
     }
 
-    @Test("Пароли прежней версии переносятся в новую запись, старая удаляется", .enabled(if: keychainAvailable, "Keychain недоступен: нет приложения-хозяина"))
-    func keychainLegacyMigration() throws {
-        let account = "tests-\(UUID().uuidString)"
-        let legacy = "com.turretlabs.tests.legacy.\(UUID().uuidString)"
-        let current = "com.turretlabs.tests.current.\(UUID().uuidString)"
-        defer {
-            try? KeychainStore.delete(service: legacy, account: account)
-            try? KeychainStore.delete(service: current, account: account)
-        }
-        let point = CoffeePoint(name: "K", username: "k", sharePercent: 8)
-        try KeychainStore.saveAll([point.id: "old-secret"], service: legacy, account: account)
-
-        let store = PointStore(defaults: makeDefaults(),
-                               passwordStorage: .keychain(service: current, account: account, legacyService: legacy))
-        #expect(try store.password(for: point.id) == "old-secret")
-        #expect(try KeychainStore.loadAll(service: current, account: account) == [point.id: "old-secret"])
-        #expect(!KeychainStore.exists(service: legacy, account: account))
-        #expect(KeychainStore.label(service: current, account: account) == KeychainStore.itemLabel)
-
-        // Новая запись уже есть — старую не трогаем и не переносим.
-        try KeychainStore.saveAll([point.id: "stale"], service: legacy, account: account)
-        #expect(try !KeychainStore.migrateLegacy(from: legacy, to: current, account: account))
-        #expect(try KeychainStore.loadAll(service: current, account: account) == [point.id: "old-secret"])
-        #expect(KeychainStore.exists(service: legacy, account: account))
-    }
-
-    @Test("Идентификаторы: новые от com.turretlabs.bbtracker, прежние — от com.turretlabs.bbbar")
-    func identifiers() {
-        #expect(KeychainStore.service == "com.turretlabs.bbtracker.passwords")
-        #expect(KeychainStore.legacyService == "com.turretlabs.bbbar.passwords")
-        #expect(SharedKeychain.groupSuffix == "com.turretlabs.bbtracker.shared")
-        #expect(PhoneMigration.items.map(\.legacyService).allSatisfy { $0.hasPrefix("com.turretlabs.bbbar.") })
-        #expect(PhoneMigration.items.map(\.service).allSatisfy { $0.hasPrefix("com.turretlabs.bbtracker.") })
-    }
-
-    @Test("iPhone: точки, вариант входа и язык из WidgetSettings прежней версии — в настройки")
-    func phoneRestore() {
-        let defaults = makeDefaults()
-        let point = CoffeePoint(name: "K", username: "k", sharePercent: 8)
-        let settings = WidgetSettings(points: [point], signInRoute: 1, language: .ru)
-        PhoneMigration.restore(settings, into: defaults, preferredLanguages: ["en-US"])
-        #expect(PointStore(defaults: defaults, passwordStorage: .memory).points == [point])
-        #expect(SignInRouteMemory(defaults: defaults).index(for: MoMaClient.defaultBaseURL) == 1)
-        #expect(defaults.string(forKey: LanguageSettings.defaultsKey) == "ru")
-
-        // Язык совпадает с системным — выбор не сохраняем; точки уже есть — не перетираем.
-        let other = makeDefaults()
-        PhoneMigration.restore(settings, into: other, preferredLanguages: ["ru-RU"])
-        #expect(other.string(forKey: LanguageSettings.defaultsKey) == nil)
-        PhoneMigration.restore(WidgetSettings(points: [], signInRoute: nil), into: other, preferredLanguages: [])
-        #expect(PointStore(defaults: other, passwordStorage: .memory).points == [point])
-    }
-
     @Test("Старое название записи Keychain заменяется на английское", .enabled(if: keychainAvailable, "Keychain недоступен: нет приложения-хозяина"))
     func keychainLabelRefresh() throws {
         let account = "tests-\(UUID().uuidString)"

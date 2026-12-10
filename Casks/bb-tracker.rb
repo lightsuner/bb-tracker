@@ -20,8 +20,6 @@ cask "bb-tracker" do
             signal: [["TERM", "com.turretlabs.bbtracker"]]
 
   zap trash: [
-    "~/Library/Preferences/com.turretlabs.bbbar.mock.plist",
-    "~/Library/Preferences/com.turretlabs.bbbar.plist",
     "~/Library/Preferences/com.turretlabs.bbtracker.mock.plist",
     "~/Library/Preferences/com.turretlabs.bbtracker.plist",
   ]

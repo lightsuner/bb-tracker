@@ -1,7 +1,6 @@
 import Foundation
 
 /// Общая группа Keychain приложения и виджета на iPhone: `<Team ID>.com.turretlabs.bbtracker.shared`
-/// (у версий до смены bundle id — `<Team ID>.com.turretlabs.bbbar.shared`, см. `PhoneMigration`).
 /// App Group бесплатному Apple ID недоступна, поэтому всё общее — записи Keychain в этой группе:
 /// пароли, отказы во входе, `WidgetSettings` и `SharedSummary`.
 public enum SharedKeychain {

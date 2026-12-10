@@ -21,8 +21,6 @@ struct BBTrackerApp: App {
         // Только адрес на этом компьютере: чужой сервер так не подставить.
         let fakeServer = Dashboard.Configuration.testServerURL(env) != nil
         // Тестовые режимы живут в отдельных настройках и не трогают ваши точки.
-        // Обычный запуск: настройки со старого bundle id (`com.bestbarista.bbbar`) переносятся один раз.
-        if !isMock && !fakeServer { SettingsMigration.migrateStandard() }
         let configuration = Dashboard.Configuration.fromEnvironment()
         // Язык — до первого текста (и до имён тестовых точек). В тестовых режимах выбор — в их отдельных настройках.
         let language = LanguageSettings(defaults: isMock || fakeServer ? PointStore.demoDefaults : .standard,

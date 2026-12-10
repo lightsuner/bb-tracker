@@ -139,38 +139,6 @@ struct SharedSummaryKeychainTests {
         #expect(try KeychainStore.loadAll(account: account, accessGroup: shared) == [point.id: "new-secret"])
     }
 
-    @Test("Перенос с прежнего bundle id: записи из старой общей группы — в новую, точки — в настройки")
-    func phoneMigration() throws {
-        let shared = try #require(SharedKeychain.group)
-        let prefix = String(shared.split(separator: ".")[0])
-        let legacyShared = "\(prefix).com.turretlabs.bbbar.shared"
-        let tag = UUID().uuidString
-        let passwords = PhoneMigration.Item(legacyService: "com.turretlabs.bbbar.tests.pw.\(tag)",
-                                            service: "com.turretlabs.bbtracker.tests.pw.\(tag)", account: "credentials", alsoAppGroup: true)
-        let settings = PhoneMigration.Item(legacyService: "com.turretlabs.bbbar.tests.ws.\(tag)",
-                                           service: "com.turretlabs.bbtracker.tests.ws.\(tag)", account: "default")
-        defer {
-            for item in [passwords, settings] {
-                try? KeychainStore.delete(service: item.service, account: item.account, accessGroup: shared)
-                try? KeychainStore.delete(service: item.legacyService, account: item.account, accessGroup: legacyShared)
-            }
-        }
-        let point = CoffeePoint(name: "K", username: "k", sharePercent: 8)
-        try KeychainStore.saveAll([point.id: "old-secret"], service: passwords.legacyService, account: "credentials", accessGroup: legacyShared)
-        SharedValue<WidgetSettings>.keychain(service: settings.legacyService, accessGroup: legacyShared, label: "tests")
-            .save(WidgetSettings(points: [point], signInRoute: 0))
-
-        let defaults = UserDefaults(suiteName: "bbtracker.tests.\(tag)")!
-        #expect(PhoneMigration.run(group: shared, defaults: defaults, items: [passwords, settings],
-                                   settingsService: settings.service, preferredLanguages: { ["en"] }))
-        #expect(try KeychainStore.loadAll(service: passwords.service, account: "credentials", accessGroup: shared) == [point.id: "old-secret"])
-        #expect(!KeychainStore.exists(service: passwords.legacyService, account: "credentials", accessGroup: legacyShared))
-        #expect(PointStore(defaults: defaults, passwordStorage: .memory).points == [point])
-        #expect(SignInRouteMemory(defaults: defaults).index(for: MoMaClient.defaultBaseURL) == 0)
-        // Второй запуск ничего не делает.
-        #expect(PhoneMigration.run(group: shared, defaults: defaults, items: [passwords, settings], settingsService: settings.service))
-    }
-
     @Test("Отказы во входе — общая запись: другой экземпляр (виджет) видит их без перезапуска")
     func sharedRejections() throws {
         let shared = try #require(SharedKeychain.group)

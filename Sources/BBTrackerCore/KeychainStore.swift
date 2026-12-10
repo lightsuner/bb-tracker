@@ -8,8 +8,6 @@ import Security
 /// «Разрешать всегда» — только после пересборки (без Team ID запись привязана к cdhash сборки).
 public enum KeychainStore {
     public static let service = "\(AppIdentity.id).passwords"
-    /// Запись прежних версий (bundle id `com.turretlabs.bbbar`): переносится при первом чтении паролей.
-    public static let legacyService = "\(AppIdentity.legacyID).passwords"
     /// Запись со всеми паролями.
     public static let credentialsAccount = "credentials"
     /// Название записи в «Связке ключей» (по-английски).
@@ -77,36 +75,6 @@ public enum KeychainStore {
         SecItemUpdate(baseQuery(service, account, nil) as CFDictionary,
                       [kSecAttrAccessGroup as String: accessGroup] as CFDictionary)
         #endif
-    }
-
-    /// Перенос записи прежних версий (`legacyService`) в текущую, если текущей ещё нет.
-    /// Mac: старая запись читается (macOS один раз спрашивает доступ), сохраняется под новым именем,
-    /// проверяется и только потом удаляется; если чтение не удалось — ничего не пишется, ошибка наверх.
-    /// iPhone: запись переносится целиком одним `SecItemUpdate` (имя и группа), секрет не читается.
-    /// `legacyAccessGroups` (iPhone) — где искать старую запись: прежняя общая группа и группа приложения.
-    /// Возвращает `true`, если перенесли.
-    @discardableResult
-    public static func migrateLegacy(from legacyService: String, to service: String = service,
-                                     account: String = credentialsAccount, accessGroup: String? = nil,
-                                     legacyAccessGroups: [String?] = [nil]) throws -> Bool {
-        guard !exists(service: service, account: account, accessGroup: accessGroup) else { return false }
-        for legacyGroup in legacyAccessGroups where exists(service: legacyService, account: account, accessGroup: legacyGroup) {
-            #if os(iOS)
-            var attributes: [String: Any] = [kSecAttrService as String: service]
-            if let accessGroup { attributes[kSecAttrAccessGroup as String] = accessGroup }
-            let status = SecItemUpdate(baseQuery(legacyService, account, legacyGroup) as CFDictionary, attributes as CFDictionary)
-            guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
-            #else
-            guard let old = try data(service: legacyService, account: account, accessGroup: legacyGroup) else { continue }
-            try setData(old, service: service, account: account, accessGroup: accessGroup)
-            guard try data(service: service, account: account, accessGroup: accessGroup) == old else {
-                throw KeychainError.unexpectedStatus(errSecDecode)
-            }
-            try delete(service: legacyService, account: account, accessGroup: legacyGroup)
-            #endif
-            return true
-        }
-        return false
     }
 
     // MARK: - Низкий уровень
