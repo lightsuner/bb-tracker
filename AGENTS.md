@@ -34,6 +34,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test   # тест
 BBTRACKER_MOCK=1 BBTRACKER_MOCK_COUNT=4 .build/debug/BBTracker                                   # тестовые точки
 BBTRACKER_MOCK=1 BBTRACKER_SNAPSHOT=/tmp/menu.png .build/debug/BBTracker                         # панель меню в PNG
 BBTRACKER_MOCK=1 BBTRACKER_SNAPSHOT_VIEW=main BBTRACKER_SNAPSHOT=/tmp/main.png .build/debug/BBTracker  # окно приложения в PNG
+BBTRACKER_MOCK=1 BBTRACKER_MOCK_COUNT=4 BBTRACKER_SNAPSHOT_VIEW=menubar BBTRACKER_SNAPSHOT=/tmp/menubar.png .build/debug/BBTracker  # подпись в строке меню (тёмная и светлая)
 BBTRACKER_MOCK=1 BBTRACKER_OPEN_WINDOW=main "build/BB Tracker.app/Contents/MacOS/BB Tracker"     # открыть окно при запуске
 BBTRACKER_MOCK=1 BBTRACKER_LANGUAGE=en BBTRACKER_SNAPSHOT=/tmp/menu-en.png .build/debug/BBTracker     # язык en|ru (только тестовые режимы)
 BBTRACKER_MOCK=1 BBTRACKER_MOCK_DAY=31 BBTRACKER_SNAPSHOT=/tmp/menu.png .build/debug/BBTracker       # тестовые данные на заданный день месяца
@@ -54,7 +55,7 @@ leaks <pid>; footprint <pid>     # ожидаемо: 0 leaks, куча ~20 МБ 
 
 | Путь | Что там |
 |---|---|
-| `Sources/BBTrackerCore` | Вся логика без UI: `Localization` (языки, `L`, `Phrase`, `LanguageSettings`) и `Strings` (тексты ошибок), `ProfitFormula`, `MoneyScale`, `ThresholdBarLayout`, `Formats`, `MoMaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint`, `PointStore` (UserDefaults + Keychain), `Dashboard` (обновление, состояния, `PointSnapshot`, тестовые данные) |
+| `Sources/BBTrackerCore` | Вся логика без UI: `Localization` (языки, `L`, `Phrase`, `LanguageSettings`) и `Strings` (тексты ошибок), `ProfitFormula`, `MoneyScale`, `ThresholdBarLayout`, `Formats`, `MoMaClient`, `WidgetParsing`, `ExchangeRates`, `KeychainStore`, `CoffeePoint`, `PointStore` (UserDefaults + Keychain), `Dashboard` (обновление, состояния, `PointSnapshot`, тестовые данные), `PointsInProfit` (сколько точек в плюсе: дробь в строке меню и малом виджете) |
 | `Sources/BBTrackerUI` | Общий интерфейс macOS и iOS: `Strings` (общие тексты), `LanguageViews` (`\.appLanguage`, `LanguagePicker`), `Formatting` (`Money`, `Palette`, `Color(hex:)`), `Components` (`ThresholdBar`, `AuthDot`, подписи периодов), `PointCardView` |
 | `Sources/BBTracker` | Только интерфейс, только macOS (файлы в `#if os(macOS)`, `NotMacOS.swift` — пустая точка входа для сборки схемы под iOS): `BBTrackerApp`, `LaunchAtLogin`, `DockVisibility` (Dock и вывод окон вперёд), `Views/*` (меню, окно, настройки) |
 | `Tests/BBTrackerCoreTests` | Тесты логики + JSON виджетов из APK (`Fixtures/`) |

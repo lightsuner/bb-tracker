@@ -134,7 +134,10 @@ struct RenderTests {
         many.pointCount = 5
         var negative = fresh
         negative.total = -1_234.56
-        let cases: [(String, SharedSummary?)] = [("fresh", fresh), ("stale", stale), ("many", many), ("negative", negative), ("empty", nil)]
+        var allUp = fresh
+        allUp.points = fresh.points.filter { $0.profit > 0 }
+        let cases: [(String, SharedSummary?)] = [("fresh", fresh), ("stale", stale), ("many", many), ("negative", negative),
+                                                 ("allUp", allUp), ("empty", nil)]
         let dir = ProcessInfo.processInfo.environment["BBTRACKER_WIDGET_SNAPSHOTS"]
         for (name, summary) in cases {
             for (size, width) in [(SummaryWidgetView.Size.small, 170.0), (.medium, 364.0)] {

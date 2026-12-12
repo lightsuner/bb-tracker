@@ -2,7 +2,8 @@ import BBTrackerCore
 import SwiftUI
 
 /// Содержимое виджета iPhone «Ваша прибыль». Здесь, а не в расширении, чтобы рисовать в тестах.
-/// Маленький (пол-ширины): месяц, итог, время. Средний (вся ширина): то же + до трёх точек.
+/// Маленький (пол-ширины): месяц, итог, время; если в плюсе не все точки — дробь `7/11` рядом с «ваша прибыль».
+/// Средний (вся ширина): месяц, итог, время + до трёх точек.
 public struct SummaryWidgetView: View {
     public enum Size: Sendable { case small, medium }
 
@@ -11,6 +12,7 @@ public struct SummaryWidgetView: View {
     let now: Date
     /// Перерисовать при смене языка (тексты — из `L`).
     @Environment(\.appLanguage) private var language
+    @Environment(\.colorScheme) private var colorScheme
 
     public static let pointLimit = 3
 
@@ -73,9 +75,20 @@ public struct SummaryWidgetView: View {
                 .lineLimit(1)
                 .foregroundStyle(stale ? Color.secondary : Money.color(summary.total ?? 0, scale: summary.totalScale))
                 .privacySensitive()
-            Text(L.Widget.yourProfit)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                // На узком виджете (141 pt) рядом с `19/20` подпись чуть уменьшается, а не обрезается.
+                Text(L.Widget.yourProfit)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                // В среднем виджете точки и так видны поимённо.
+                if size == .small, let inProfit = summary.pointsInProfit {
+                    PointsInProfitBadge(inProfit,
+                                        positive: stale ? .secondary : (colorScheme == .dark ? Palette.positiveFill : Palette.positiveText),
+                                        muted: .secondary)
+                }
+            }
             Spacer(minLength: 0)
             Text(updatedText(summary, stale: stale))
                 .font(.caption2)

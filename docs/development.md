@@ -32,7 +32,7 @@ BBTRACKER_MOCK=1 ".build/debug/BBTracker"
 - `BBTRACKER_MOCK_COUNT=4`: number of points (default 3);
 - `BBTRACKER_MOCK_DAY=31`: day of the current month for test data (monthly revenue grows towards the end of the month);
 - `BBTRACKER_LANGUAGE=en|ru`: interface language;
-- `BBTRACKER_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBTRACKER_SNAPSHOT_VIEW=main` renders the app window);
+- `BBTRACKER_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBTRACKER_SNAPSHOT_VIEW=main` renders the app window, `menubar` the menu bar label in dark and light);
 - `BBTRACKER_OPEN_WINDOW=main`: open the window at launch.
 - iPhone only: `BBTRACKER_SNAPSHOT_VIEW=widgets` shows both widget sizes on a Home Screen-like background (for screenshots).
 

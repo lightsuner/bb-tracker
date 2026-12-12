@@ -83,3 +83,36 @@ extension SalesPeriod {
     /// Подпись периода на текущем языке.
     public var title: String { L.period(self) }
 }
+
+/// Дробь «в плюсе / с данными» в рамке: `7/11` (`PointsInProfit`). Строка меню Mac и малый виджет iPhone.
+/// Цвета задаются снаружи: строка меню рисуется в картинку и сама выбирает оттенки под тему.
+public struct PointsInProfitBadge: View {
+    let value: PointsInProfit
+    let positive: Color
+    let muted: Color
+    let fontSize: CGFloat
+    /// Перерисовать при смене языка (подпись для VoiceOver — из `L`).
+    @Environment(\.appLanguage) private var language
+
+    public init(_ value: PointsInProfit, positive: Color, muted: Color, fontSize: CGFloat = 10) {
+        self.value = value
+        self.positive = positive
+        self.muted = muted
+        self.fontSize = fontSize
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            Text(Money.integer(value.inProfit)).foregroundStyle(positive)
+            Text("/" + Money.integer(value.total)).foregroundStyle(muted)
+        }
+        .font(.system(size: fontSize, weight: .semibold).monospacedDigit())
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, fontSize * 0.4)
+        .padding(.vertical, 0.5)
+        .overlay(RoundedRectangle(cornerRadius: fontSize * 0.45).strokeBorder(muted.opacity(0.7), lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L.Widget.inProfit(Money.integer(value.inProfit), of: Money.integer(value.total)))
+    }
+}

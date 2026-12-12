@@ -195,5 +195,9 @@ extension L {
         public static func outdated(_ time: String) -> String { tr(en: "outdated, \(time)", ru: "устарело, \(time)") }
         public static var noPointData: String { tr(en: "No point data", ru: "Нет данных по точкам") }
         public static func more(_ count: String) -> String { tr(en: "\(count) more", ru: "ещё \(count)") }
+        /// Подпись дроби `7/11` для VoiceOver: «7 из 11 в плюсе».
+        public static func inProfit(_ count: String, of total: String) -> String {
+            tr(en: "\(count) of \(total) in profit", ru: "\(count) из \(total) в плюсе")
+        }
     }
 }

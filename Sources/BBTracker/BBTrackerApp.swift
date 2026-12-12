@@ -88,7 +88,8 @@ struct MenuBarLabel: View {
         // Чтобы сумма была цветной, иконка и сумма рисуются в одну картинку, которая не считается шаблоном.
         Group {
             if let total = dashboard.totalShare,
-               let image = MenuBarAmount.image(total, scale: dashboard.totalScale, dark: colorScheme == .dark) {
+               let image = MenuBarAmount.image(total, scale: dashboard.totalScale,
+                                               inProfit: dashboard.pointsInProfit, dark: colorScheme == .dark) {
                 Image(nsImage: image)
             } else {
                 Image(systemName: "cup.and.saucer.fill")
@@ -108,23 +109,29 @@ struct MenuBarLabel: View {
 enum MenuBarAmount {
     private static var cache: (key: String, image: NSImage)?
 
-    static func image(_ total: Double, scale: MoneyScale, dark: Bool) -> NSImage? {
+    /// `inProfit` — дробь «в плюсе / с данными» после суммы, если одни точки в плюсе, а другие нет.
+    static func image(_ total: Double, scale: MoneyScale, inProfit: PointsInProfit?, dark: Bool) -> NSImage? {
         // В строке меню — целые евро, округление вниз.
         let text = Money.eurFloor(total)
         let level = scale.level(total)
-        let key = "\(text)|\(level)|\(dark)"
+        let key = "\(text)|\(level)|\(inProfit.map { "\($0.inProfit)/\($0.total)" } ?? "")|\(dark)"
         if let cache, cache.key == key { return cache.image }
 
         // Цвет — ступень шкалы итога (11 уровней «тёплый → холодный»).
         let color = Palette.moneyLevels[level]
+        let iconColor = dark ? Color.white : Color.black.opacity(0.85)
         let renderer = ImageRenderer(content:
             HStack(spacing: 4) {
                 Image(systemName: "cup.and.saucer.fill")
                     .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(dark ? Color.white : Color.black.opacity(0.85))
+                    .foregroundStyle(iconColor)
                 Text(text)
                     .font(.system(size: 13, weight: .medium).monospacedDigit())
                     .foregroundStyle(color)
+                if let inProfit {
+                    PointsInProfitBadge(inProfit, positive: dark ? Palette.positiveFill : Palette.positiveText,
+                                        muted: dark ? Color.white.opacity(0.6) : Color.black.opacity(0.5))
+                }
             }
             .fixedSize()
             .padding(.vertical, 1)
@@ -136,4 +143,5 @@ enum MenuBarAmount {
         return image
     }
 }
+
 #endif

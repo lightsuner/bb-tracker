@@ -14,9 +14,14 @@ enum SnapshotExporter {
             for _ in 0..<100 where dashboard.lastRefresh == nil {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
-            // BBTRACKER_SNAPSHOT_VIEW=main — окно приложения, иначе меню.
-            let main = ProcessInfo.processInfo.environment["BBTRACKER_SNAPSHOT_VIEW"] == "main"
-            let content: AnyView = main ? AnyView(MainWindowView()) : AnyView(MenuContentView())
+            // BBTRACKER_SNAPSHOT_VIEW=main — окно приложения, menubar — подпись в строке меню
+            // (тёмная и светлая), иначе меню.
+            let content: AnyView
+            switch ProcessInfo.processInfo.environment["BBTRACKER_SNAPSHOT_VIEW"] {
+            case "main": content = AnyView(MainWindowView())
+            case "menubar": content = AnyView(menuBarLabels(dashboard))
+            default: content = AnyView(MenuContentView())
+            }
             let view = content
                 .environmentObject(store)
                 .environmentObject(dashboard)
@@ -30,6 +35,25 @@ enum SnapshotExporter {
             }
             exit(0)
         }
+    }
+
+    private static func menuBarLabels(_ dashboard: Dashboard) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach([true, false], id: \.self) { dark in
+                Group {
+                    if let total = dashboard.totalShare,
+                       let image = MenuBarAmount.image(total, scale: dashboard.totalScale,
+                                                       inProfit: dashboard.pointsInProfit, dark: dark) {
+                        Image(nsImage: image)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(dark ? Color(white: 0.17) : Color(white: 0.93))
+            }
+        }
+        .frame(width: 200)
     }
 }
 #endif
