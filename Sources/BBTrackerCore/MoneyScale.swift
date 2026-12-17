@@ -6,16 +6,17 @@ import Foundation
 /// - Для итога: суммы минимумов и максимумов по всем точкам.
 ///   Пример: пороги 10 600 / 9 500 / 10 350 при долях 8 / 8 / 2% → итог от −1 815 € до +3 600 €.
 ///
-/// Положение суммы на шкале (−1…1) делится на 11 уровней: 4 в минусе, около нуля, 6 в плюсе.
+/// Положение суммы на шкале (−1…1) делится на 15 уровней: 6 в минусе, около нуля, 8 в плюсе.
+/// Около нуля ступени мельче (2–5, 5–10, 10–15% в обе стороны), чтобы небольшие суммы различались по цвету.
 public struct MoneyScale: Codable, Equatable, Sendable {
     /// Прибыль точки, которой соответствует верх шкалы.
     public static let maxPointProfit = 20_000.0
 
-    /// Границы уровней на шкале −1…1. Уровень = число границ, которые сумма уже прошла (0…10).
-    public static let levelBounds: [Double] = [-0.75, -0.5, -0.25, -0.02, 0.02, 0.15, 0.3, 0.45, 0.6, 0.8]
+    /// Границы уровней на шкале −1…1. Уровень = число границ, которые сумма уже прошла (0…14).
+    public static let levelBounds: [Double] = [-0.75, -0.5, -0.25, -0.1, -0.05, -0.02, 0.02, 0.05, 0.1, 0.15, 0.3, 0.45, 0.6, 0.8]
     public static let levelCount = levelBounds.count + 1
     /// Уровень «около нуля».
-    public static let zeroLevel = 4
+    public static let zeroLevel = 6
 
     /// Нижняя граница (≤ 0) и верхняя (≥ 0), €.
     public var min: Double
@@ -45,7 +46,7 @@ public struct MoneyScale: Codable, Equatable, Sendable {
         return 0
     }
 
-    /// Уровень 0…10: 0 — сильный минус, 4 — около нуля, 10 — максимум.
+    /// Уровень 0…14: 0 — сильный минус, 6 — около нуля, 14 — максимум.
     public func level(_ value: Double) -> Int {
         let t = position(value)
         return Self.levelBounds.firstIndex { t < $0 } ?? Self.levelBounds.count

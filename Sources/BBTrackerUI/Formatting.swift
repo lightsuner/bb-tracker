@@ -2,7 +2,7 @@ import Foundation
 import BBTrackerCore
 import SwiftUI
 
-/// Мягкие (пастельные) цвета вместо ярких системных.
+/// Мягкие (пастельные) цвета вместо ярких системных. Деньги — отдельная шкала `moneyLevels`.
 public enum Palette {
     /// Заливка полосы после порога.
     public static let positiveFill = Color(red: 0.56, green: 0.80, blue: 0.62)
@@ -15,14 +15,26 @@ public enum Palette {
     public static let marker = Color(red: 0.98, green: 0.86, blue: 0.50)
     public static let markerStroke = Color(red: 0.55, green: 0.45, blue: 0.20)
 
-    /// Деньги: 11 ступеней «тёплый → холодный» по уровням `MoneyScale`
-    /// (4 в минусе от тёмно-красного к коралловому, янтарь около нуля, 6 в плюсе к бирюзе и синему).
-    public static let moneyLevelHex = [
-        "#B23B3A", "#CF5452", "#E07466", "#EB9A8C",
-        "#D9A23A",
-        "#C2C25A", "#97C459", "#6BAE45", "#2FA36B", "#1A93A0", "#2F6FB8",
+    /// Деньги: 15 ступеней «тёплый → холодный» по уровням `MoneyScale`
+    /// (6 в минусе от малинового через красный к оранжевому, янтарь около нуля,
+    /// 8 в плюсе через зелёный и голубой к синему и фиолетовому).
+    /// Два набора с одинаковой логикой оттенков: соседние ступени заметно различаются, сумма читается на фоне своей темы.
+    /// Светлая тема: контраст с серым фоном строки меню (#E6E6E6) не меньше 3:1.
+    public static let moneyLevelLightHex = [
+        "#A0005D", "#C00059", "#DD0044", "#F12101", "#E05701", "#C06E01",
+        "#9E7F01",
+        "#6B8D00", "#028B4F", "#008EB3", "#0278C7", "#0058F7", "#4141FF", "#8300BA", "#280085",
     ]
-    public static let moneyLevels: [Color] = moneyLevelHex.map(Color.init(hex:))
+    /// Тёмная тема: ярче, контраст с тёмной строкой меню (#2B2B2B) не меньше 4,5:1.
+    public static let moneyLevelDarkHex = [
+        "#FF44BF", "#FF5098", "#FE6075", "#FF7F70", "#FF9A68", "#FFA834",
+        "#E8BF46",
+        "#D5DB4C", "#A1EA4E", "#53EC8A", "#50E1B4", "#4CD4D9", "#66C3F4", "#87A9F2", "#AB92F1",
+    ]
+    public static let moneyLevelsLight: [Color] = moneyLevelLightHex.map(Color.init(hex:))
+    public static let moneyLevelsDark: [Color] = moneyLevelDarkHex.map(Color.init(hex:))
+    /// Ступени, которые сами выбирают набор по теме вида (карточки, панель, окно, виджет).
+    public static let moneyLevels: [Color] = zip(moneyLevelLightHex, moneyLevelDarkHex).map(Color.init(lightHex:darkHex:))
 
     public static func money(_ value: Double, scale: MoneyScale) -> Color {
         moneyLevels[scale.level(value)]
@@ -34,6 +46,23 @@ extension Color {
     public init(hex: String) {
         let c = Self.rgb(hex: hex) ?? (0, 0, 0)
         self.init(red: c.red, green: c.green, blue: c.blue)
+    }
+
+    /// Цвет, который сам берёт `lightHex` или `darkHex` по теме, где его рисуют.
+    public init(lightHex: String, darkHex: String) {
+        let light = Self.rgb(hex: lightHex) ?? (0, 0, 0)
+        let dark = Self.rgb(hex: darkHex) ?? (0, 0, 0)
+        #if os(macOS)
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            let c = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1)
+        })
+        #else
+        self.init(uiColor: UIColor { traits in
+            let c = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: c.red, green: c.green, blue: c.blue, alpha: 1)
+        })
+        #endif
     }
 
     /// Компоненты `#RRGGBB` от 0 до 1; `nil`, если строка не такого вида.

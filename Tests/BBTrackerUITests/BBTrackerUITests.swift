@@ -18,12 +18,56 @@ struct PaletteTests {
         #expect(Color.rgb(hex: "#GG8000") == nil)
     }
 
-    @Test("Деньги: 11 разных ступеней, по одной на уровень шкалы")
+    @Test("Деньги: в каждом наборе разные ступени, по одной на уровень шкалы")
     func moneyLevels() {
-        #expect(Palette.moneyLevelHex.count == MoneyScale.levelCount)
-        #expect(Set(Palette.moneyLevelHex).count == MoneyScale.levelCount)
-        #expect(Palette.moneyLevelHex.allSatisfy { Color.rgb(hex: $0) != nil })
+        for hexes in [Palette.moneyLevelLightHex, Palette.moneyLevelDarkHex] {
+            #expect(hexes.count == MoneyScale.levelCount)
+            #expect(Set(hexes).count == MoneyScale.levelCount)
+            #expect(hexes.allSatisfy { Color.rgb(hex: $0) != nil })
+        }
+        #expect(Palette.moneyLevels.count == MoneyScale.levelCount)
     }
+
+    /// Контраст по WCAG между цветом `#RRGGBB` и фоном.
+    private func contrast(_ hex: String, on background: String) throws -> Double {
+        func luminance(_ hex: String) throws -> Double {
+            let c = try #require(Color.rgb(hex: hex))
+            func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(c.red) + 0.7152 * lin(c.green) + 0.0722 * lin(c.blue)
+        }
+        let (a, b) = (try luminance(hex), try luminance(background))
+        return (Swift.max(a, b) + 0.05) / (Swift.min(a, b) + 0.05)
+    }
+
+    @Test("Сумма читается на строке меню своей темы: светлая ≥ 3:1, тёмная ≥ 4,5:1")
+    func menuBarContrast() throws {
+        for hex in Palette.moneyLevelLightHex {
+            let ratio = try contrast(hex, on: "#E6E6E6")
+            #expect(ratio >= 3, "\(hex): \(ratio)")
+        }
+        for hex in Palette.moneyLevelDarkHex {
+            let ratio = try contrast(hex, on: "#2B2B2B")
+            #expect(ratio >= 4.5, "\(hex): \(ratio)")
+        }
+    }
+
+    #if os(macOS)
+    @Test("Цвет суммы сам выбирает набор по теме")
+    func adaptiveColor() throws {
+        let color = NSColor(Palette.moneyLevels[0])
+        func hex(_ name: NSAppearance.Name) -> String {
+            var result = ""
+            NSAppearance(named: name)!.performAsCurrentDrawingAppearance {
+                let c = color.usingColorSpace(.sRGB)!
+                result = String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()),
+                                Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+            }
+            return result
+        }
+        #expect(hex(.aqua) == Palette.moneyLevelLightHex[0])
+        #expect(hex(.darkAqua) == Palette.moneyLevelDarkHex[0])
+    }
+    #endif
 
     @Test("Цвет суммы — ступень уровня шкалы, на краях и около нуля", arguments: [-5_000.0, -848, -1, 0, 1, 1_600, 50_000])
     func moneyColor(value: Double) {

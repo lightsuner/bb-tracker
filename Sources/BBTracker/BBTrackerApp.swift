@@ -77,7 +77,7 @@ struct BBTrackerApp: App {
 }
 
 /// Иконка и ваша доля за месяц на текущий момент в строке меню.
-/// Сумма окрашена: пастельно-зелёная в плюсе, пастельно-красная в минусе.
+/// Сумма окрашена по шкале итога (`MoneyScale`): тёплые цвета в минусе, холодные в плюсе.
 struct MenuBarLabel: View {
     @ObservedObject var dashboard: Dashboard
     @Environment(\.openWindow) private var openWindow
@@ -117,8 +117,8 @@ enum MenuBarAmount {
         let key = "\(text)|\(level)|\(inProfit.map { "\($0.inProfit)/\($0.total)" } ?? "")|\(dark)"
         if let cache, cache.key == key { return cache.image }
 
-        // Цвет — ступень шкалы итога (11 уровней «тёплый → холодный»).
-        let color = Palette.moneyLevels[level]
+        // Цвет — ступень шкалы итога (13 уровней «тёплый → холодный»), набор — по теме строки меню.
+        let color = (dark ? Palette.moneyLevelsDark : Palette.moneyLevelsLight)[level]
         let iconColor = dark ? Color.white : Color.black.opacity(0.85)
         let renderer = ImageRenderer(content:
             HStack(spacing: 4) {
