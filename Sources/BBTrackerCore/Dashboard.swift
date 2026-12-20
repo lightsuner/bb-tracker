@@ -25,6 +25,8 @@ public struct PointSnapshot: Equatable, Sendable {
     /// Валюты выручки (если не только EUR — подпись «пересчитано по ЕЦБ»).
     public var currencies: [String]
     public var estimate: ProfitEstimate
+    /// Прирост прибыли за сегодня: выручка за сегодня × коэффициент (× ваш %); `nil`, если MoMa не дал «сегодня».
+    public var todayGain: ProfitGain?
 
     public var today: PeriodSales? { periods[.today] }
     public var thisMonth: PeriodSales? { periods[.thisMonth] }
@@ -52,6 +54,7 @@ public struct PointSnapshot: Equatable, Sendable {
         }
 
         let thisMonth = periods[.thisMonth]?.revenue ?? 0
+        let coefficient = coefficient ?? point.coefficient
         return PointSnapshot(
             machines: data.machines,
             periods: periods,
@@ -60,8 +63,11 @@ public struct PointSnapshot: Equatable, Sendable {
                 revenueThisMonth: thisMonth,
                 threshold: point.threshold,
                 sharePercent: point.sharePercent,
-                coefficient: coefficient ?? point.coefficient
-            )
+                coefficient: coefficient
+            ),
+            todayGain: periods[.today].map {
+                ProfitFormula.dayGain(revenue: $0.revenue, coefficient: coefficient, percent: point.sharePercent)
+            }
         )
     }
 }
@@ -100,6 +106,10 @@ public final class Dashboard: ObservableObject {
         public var language: AppLanguage?
         /// Доля месяца для тестовых данных (`BBTRACKER_MOCK_DAY`) — для снимков экрана в любой день месяца; `nil` — как сейчас.
         public var mockMonthFraction: Double?
+        /// «Сейчас» для тестовых данных и истории (`BBTRACKER_MOCK_DAY` — конец этого дня); `nil` — как сейчас.
+        public var mockNow: Date?
+        /// Период аналитики для снимка экрана (`BBTRACKER_ANALYTICS_PERIOD`) — только в тестовых режимах.
+        public var analyticsPreset: AnalyticsPreset?
 
         public init(
             refreshInterval: TimeInterval = 300,
@@ -110,7 +120,9 @@ public final class Dashboard: ObservableObject {
             logTiming: Bool = false,
             routes: SignInRouteMemory = .shared,
             language: AppLanguage? = nil,
-            mockMonthFraction: Double? = nil
+            mockMonthFraction: Double? = nil,
+            mockNow: Date? = nil,
+            analyticsPreset: AnalyticsPreset? = nil
         ) {
             self.refreshInterval = refreshInterval
             self.baseURL = baseURL
@@ -121,6 +133,8 @@ public final class Dashboard: ObservableObject {
             self.routes = routes
             self.language = language
             self.mockMonthFraction = mockMonthFraction
+            self.mockNow = mockNow
+            self.analyticsPreset = analyticsPreset
         }
 
         /// Из переменных окружения (только для проверок):
@@ -131,13 +145,16 @@ public final class Dashboard: ObservableObject {
         public static func fromEnvironment(_ env: [String: String] = ProcessInfo.processInfo.environment) -> Configuration {
             let testServer = testServerURL(env)
             let testMode = testServer != nil || env["BBTRACKER_MOCK"] == "1"
+            let mockDay = env["BBTRACKER_MOCK"] == "1" ? env["BBTRACKER_MOCK_DAY"].flatMap(Int.init) : nil
             let interval = testMode ? env["BBTRACKER_REFRESH_SECONDS"].flatMap(TimeInterval.init).flatMap { $0 > 0 ? $0 : nil } : nil
             return Configuration(
                 refreshInterval: interval ?? 300,
                 baseURL: testServer ?? MoMaClient.defaultBaseURL,
                 logTiming: env["BBTRACKER_LOG_TIMING"] == "1",
                 language: testMode ? env["BBTRACKER_LANGUAGE"].flatMap(AppLanguage.init(rawValue:)) : nil,
-                mockMonthFraction: env["BBTRACKER_MOCK"] == "1" ? env["BBTRACKER_MOCK_DAY"].flatMap(Int.init).flatMap { mockMonthFraction(day: $0) } : nil
+                mockMonthFraction: mockDay.flatMap { mockMonthFraction(day: $0) },
+                mockNow: mockDay.flatMap { mockNow(day: $0) },
+                analyticsPreset: testMode ? env["BBTRACKER_ANALYTICS_PERIOD"].flatMap(AnalyticsPreset.init(rawValue:)) : nil
             )
         }
 
@@ -145,6 +162,15 @@ public final class Dashboard: ObservableObject {
         public static func mockMonthFraction(day: Int, now: Date = Date(), calendar: Calendar = .current) -> Double? {
             guard let days = calendar.range(of: .day, in: .month, for: now)?.count, (1...days).contains(day) else { return nil }
             return Double(day) / Double(days)
+        }
+
+        /// Вечер дня `day` текущего месяца (20:00) — «сейчас» для тестовых данных; другой день — `nil`.
+        public static func mockNow(day: Int, now: Date = Date(), calendar: Calendar = .current) -> Date? {
+            guard mockMonthFraction(day: day, now: now, calendar: calendar) != nil else { return nil }
+            var components = calendar.dateComponents([.year, .month], from: now)
+            components.day = day
+            components.hour = 20
+            return calendar.date(from: components)
         }
 
         /// Адрес тестового сервера из `BBTRACKER_BASE_URL`, только если он на этом компьютере; иначе `nil`.
@@ -178,6 +204,10 @@ public final class Dashboard: ObservableObject {
     public var ratesNote: String? { ratesDate.map { L.ecbRate(date: $0) } }
 
     public let store: PointStore
+    /// История по дням и месяцам (в виджете — нет).
+    public let history: HistoryStore?
+    /// Обычный день каждой точки для прогноза (`ForecastModel`): из истории, а в виджете — готовые из `WidgetSettings`.
+    public private(set) var forecastModels: [UUID: ForecastModel]
     public let isMock: Bool
     public let configuration: Configuration
     private let rates: ExchangeRateService
@@ -189,11 +219,15 @@ public final class Dashboard: ObservableObject {
     private var storeObserver: AnyCancellable?
     private var recalculateObserver: AnyCancellable?
 
-    public init(store: PointStore, isMock: Bool = false, configuration: Configuration = .fromEnvironment()) {
+    public init(store: PointStore, isMock: Bool = false, configuration: Configuration = .fromEnvironment(), history: HistoryStore? = nil,
+                forecastModels: [UUID: ForecastModel] = [:]) {
         self.store = store
+        self.history = history
+        self.forecastModels = forecastModels
         self.isMock = isMock
         self.configuration = configuration
         self.rates = ExchangeRateService(url: configuration.ratesURL, session: configuration.session)
+        updateForecastModels()
         // Поменяли коэффициент, порог или % точки — сразу пересчитываем без запросов к MoMa.
         recalculateObserver = store.$points
             .dropFirst()
@@ -219,6 +253,9 @@ public final class Dashboard: ObservableObject {
         // не трогаем, пока пользователь не нажмёт «Обновить» или не сменит пароль.
         Task { await refresh(manual: false) }
     }
+
+    /// «Сейчас» для истории и аналитики (в тестовом режиме с `BBTRACKER_MOCK_DAY` — заданный день).
+    public var now: Date { configuration.mockNow ?? Date() }
 
     // MARK: - Сон и пробуждение
 
@@ -248,6 +285,50 @@ public final class Dashboard: ObservableObject {
         return s.isEmpty ? nil : s.reduce(0) { $0 + $1.1.estimate.share }
     }
 
+    /// Прирост вашей прибыли за сегодня по всем точкам: сумма уже округлённых приростов точек.
+    public var totalTodayGain: Double? {
+        let gains = snapshots.compactMap { $0.1.todayGain?.share }
+        return gains.isEmpty ? nil : ProfitFormula.cents(gains.reduce(0, +))
+    }
+
+    /// Прогноз вашей прибыли точки на конец месяца (`Forecast`); `nil` — нет данных или истории для прогноза.
+    public func forecast(for point: CoffeePoint) -> ProfitForecast? {
+        guard let snapshot = lastSnapshots[point.id] else { return nil }
+        return Forecast.point(
+            model: forecastModels[point.id],
+            monthRevenue: snapshot.estimate.revenue,
+            todayRevenue: snapshot.today?.revenue,
+            lastMonthRevenue: snapshot.periods[.lastMonth]?.revenue,
+            params: ProfitParams(point),
+            holidays: HolidayCountry(currencies: snapshot.currencies),
+            now: now
+        )
+    }
+
+    /// Прогноз по всем точкам; `nil`, если хоть у одной точки с данными прогноза нет (неполный итог обманул бы).
+    public var totalForecast: ProfitForecast? {
+        let forecasts = snapshots.map { forecast(for: $0.0) }
+        guard !forecasts.isEmpty, forecasts.allSatisfy({ $0 != nil }) else { return nil }
+        return Forecast.total(forecasts.compactMap { $0 })
+    }
+
+    /// Модели прогноза из истории (без истории — остаются готовые, переданные в `init`).
+    /// Праздники — по стране точки из валюты её выручки (`snapshots`, до публикации — новые снимки).
+    private func updateForecastModels(snapshots: [UUID: PointSnapshot]? = nil) {
+        let snapshots = snapshots ?? lastSnapshots
+        guard let history else { return }
+        let today = DayKey(now)
+        var models: [UUID: ForecastModel] = [:]
+        for point in store.points {
+            if let days = history.history.points[point.id]?.days,
+               let model = ForecastModel.make(days: days, today: today,
+                                              holidays: snapshots[point.id].flatMap { HolidayCountry(currencies: $0.currencies) }) {
+                models[point.id] = model
+            }
+        }
+        forecastModels = models
+    }
+
     /// Шкала цвета итога: суммы минимумов и максимумов всех точек.
     public var totalScale: MoneyScale { MoneyScale.total(store.points) }
 
@@ -262,6 +343,9 @@ public final class Dashboard: ObservableObject {
                 sharePercent: point.sharePercent,
                 coefficient: point.coefficient
             )
+            snapshot.todayGain = snapshot.today.map {
+                ProfitFormula.dayGain(revenue: $0.revenue, coefficient: point.coefficient, percent: point.sharePercent)
+            }
             newSnapshots[point.id] = snapshot
             if case .ok = newStates[point.id] { newStates[point.id] = .ok(snapshot) }
         }
@@ -382,6 +466,7 @@ public final class Dashboard: ObservableObject {
         var newStates = states
         var newSnapshots = lastSnapshots
         var newAuth = auth
+        var fresh: [(CoffeePoint, PointSnapshot)] = []
         for result in fetched {
             let id = result.point.id
             switch result.data {
@@ -391,6 +476,7 @@ public final class Dashboard: ObservableObject {
                     let snapshot = try PointSnapshot.make(point: point, data: data, rates: fx)
                     newStates[id] = .ok(snapshot)
                     newSnapshots[id] = snapshot
+                    fresh.append((point, snapshot))
                 } catch {
                     newStates[id] = .failed(UserError(error))
                 }
@@ -403,6 +489,10 @@ public final class Dashboard: ObservableObject {
             if result.auth != .unknown || newAuth[id] == nil { newAuth[id] = result.auth }
             if case .rejected(let error) = result.auth { store.setRejected(id, message: error.storedText) }
         }
+        // История — только из удачных ответов этого обновления: прошлый снимок после ошибки
+        // мог остаться со вчера и записался бы не в тот день. До публикации: прогноз берёт из неё вчерашний день.
+        if let history, !fresh.isEmpty { history.record(fresh, now: now) }
+        updateForecastModels(snapshots: newSnapshots)
         // Публикуем только изменившееся: если данные те же (например, ночью без продаж),
         // интерфейс не перерисовывается.
         if newStates != states { states = newStates }

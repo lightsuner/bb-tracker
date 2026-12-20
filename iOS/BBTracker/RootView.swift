@@ -20,7 +20,8 @@ struct RootView: View {
                     } else {
                         ForEach(store.points) { point in
                             NavigationLink(value: point.id) {
-                                PointCardView(point: point, state: dashboard.states[point.id], snapshot: dashboard.lastSnapshots[point.id])
+                                PointCardView(point: point, state: dashboard.states[point.id], snapshot: dashboard.lastSnapshots[point.id],
+                                              forecast: dashboard.forecast(for: point))
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -39,6 +40,12 @@ struct RootView: View {
                 PointScreen(pointID: id)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        AnalyticsScreen()
+                    } label: { Label(L.Analytics.title, systemImage: "chart.bar.xaxis") }
+                        .accessibilityIdentifier("analyticsButton")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showsSettings = true } label: { Label(L.settings, systemImage: "gearshape") }
                         .accessibilityIdentifier("settingsButton")
@@ -57,6 +64,12 @@ struct RootView: View {
                 .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
                 .accessibilityIdentifier("totalShare")
+            TodayGainLabel(gain: dashboard.totalTodayGain, scale: dashboard.totalScale)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            ForecastLabel(forecast: dashboard.totalForecast, scale: dashboard.totalScale, alignment: .leading)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             HStack(spacing: 6) {
                 if dashboard.isRefreshing {
                     Text(L.refreshing)
@@ -111,7 +124,8 @@ struct PointScreen: View {
                     point: point,
                     state: dashboard.states[point.id],
                     snapshot: dashboard.lastSnapshots[point.id],
-                    auth: dashboard.authStatus(for: point)
+                    auth: dashboard.authStatus(for: point),
+                    forecast: dashboard.forecast(for: point)
                 )
                 .padding(16)
                 .navigationTitle(point.name)

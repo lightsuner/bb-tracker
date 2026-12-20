@@ -96,6 +96,9 @@ public enum Money {
     /// Прибыль и доля с центами: `+156,32 €`, `-147,05 €`.
     public static func signedEurCents(_ value: Double) -> String { current.eurCents(value, signed: true) }
 
+    /// Целые евро со знаком: `+770 €`, `-50 €` (прогноз).
+    public static func signedEur(_ value: Double) -> String { current.eur(value, signed: true) }
+
     /// Сумма с центами без знака «+»: `115,27 €`.
     public static func eurCentsPlain(_ value: Double) -> String { current.eurCents(value) }
 

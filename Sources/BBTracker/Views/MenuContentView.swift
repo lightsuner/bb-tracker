@@ -51,7 +51,8 @@ struct MenuContentView: View {
     private var cards: some View {
         VStack(spacing: 6) {
             ForEach(store.points) { point in
-                PointCardView(point: point, state: dashboard.states[point.id], snapshot: dashboard.lastSnapshots[point.id])
+                PointCardView(point: point, state: dashboard.states[point.id], snapshot: dashboard.lastSnapshots[point.id],
+                              forecast: dashboard.forecast(for: point))
             }
         }
     }
@@ -68,9 +69,17 @@ struct MenuContentView: View {
                 }
             }
             Spacer()
-            Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
-                .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
+                    .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
+                TodayGainLabel(gain: dashboard.totalTodayGain, scale: dashboard.totalScale)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForecastLabel(forecast: dashboard.totalForecast, scale: dashboard.totalScale)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -96,6 +105,10 @@ struct MenuContentView: View {
                 WindowPresenter.present(MainWindowView.windowID, using: openWindow, closing: panel)
             } label: { Image(systemName: "macwindow") }
                 .help(L.openApp)
+            Button {
+                WindowPresenter.present(AnalyticsWindowView.windowID, using: openWindow, closing: panel)
+            } label: { Image(systemName: "chart.bar.xaxis") }
+                .help(L.Analytics.title)
             Button {
                 Task { await dashboard.refresh() }
             } label: { Image(systemName: "arrow.clockwise") }

@@ -33,6 +33,11 @@ struct MainWindowView: View {
             }
             ToolbarItem {
                 Button {
+                    WindowPresenter.present(AnalyticsWindowView.windowID, using: openWindow)
+                } label: { Label(L.Analytics.title, systemImage: "chart.bar.xaxis") }
+            }
+            ToolbarItem {
+                Button {
                     WindowPresenter.present(SettingsView.windowID, using: openWindow)
                 } label: { Label(L.settings, systemImage: "gearshape") }
             }
@@ -55,7 +60,8 @@ struct MainWindowView: View {
                             point: point,
                             state: dashboard.states[point.id],
                             snapshot: dashboard.lastSnapshots[point.id],
-                            auth: dashboard.authStatus(for: point)
+                            auth: dashboard.authStatus(for: point),
+                            forecast: dashboard.forecast(for: point)
                         )
                     }
                 }
@@ -75,6 +81,10 @@ struct MainWindowView: View {
             } else if let last = dashboard.lastRefresh {
                 Text(L.updatedLower(last.formatted(date: .omitted, time: .shortened))).font(.caption).foregroundStyle(.secondary)
             }
+            TodayGainLabel(gain: dashboard.totalTodayGain, scale: dashboard.totalScale)
+                .foregroundStyle(.secondary)
+            ForecastLabel(forecast: dashboard.totalForecast, scale: dashboard.totalScale)
+                .foregroundStyle(.secondary)
             Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
                 .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))

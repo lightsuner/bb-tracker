@@ -14,17 +14,24 @@ public struct ThresholdBarLayout: Equatable, Sendable {
     public var fill: Double
     /// Положение засечки порога.
     public var marker: Double
+    /// Докуда дойдёт выручка к концу месяца по прогнозу (светлая часть полосы); `nil` — без прогноза.
+    public var forecast: Double?
 
-    public init(revenue: Double, threshold: Double) {
+    /// `forecastRevenue` — ожидаемая выручка за месяц: шкала растягивается и до неё.
+    public init(revenue: Double, threshold: Double, forecastRevenue: Double? = nil) {
         let revenue = max(revenue, 0)
+        let expected = forecastRevenue.map { max($0, revenue) }
         guard threshold > 0 else {
             fill = revenue > 0 ? 1 : 0
             marker = Self.minMarker
+            forecast = expected.map { _ in 1 }
             return
         }
-        // Шкала: при выручке ниже порога (и чуть выше, пока засечка ≤ 90%) — порог ÷ 0,9, дальше — выручка.
-        let scale = max(threshold / Self.maxMarker, revenue)
+        // Шкала: при выручке ниже порога (и чуть выше, пока засечка ≤ 90%) — порог ÷ 0,9, дальше — выручка
+        // (или прогноз, если он больше).
+        let scale = max(threshold / Self.maxMarker, revenue, expected ?? 0)
         fill = min(revenue / scale, 1)
         marker = min(max(threshold / scale, Self.minMarker), Self.maxMarker)
+        forecast = expected.map { min($0 / scale, 1) }
     }
 }

@@ -16,9 +16,12 @@ public struct SharedSummary: Codable, Equatable, Sendable {
         public var todayCups: Int
         /// Последнее обновление точки упало (показываем прошлый удачный снимок).
         public var hasError: Bool
+        /// Прогноз на конец месяца; `nil` — нет (или сводка прежней версии).
+        public var forecast: ProfitForecast?
 
         public init(id: UUID, name: String, profit: Double, scale: MoneyScale, revenue: Double, threshold: Double,
-                    todayRevenue: Double, todayCups: Int, hasError: Bool) {
+                    todayRevenue: Double, todayCups: Int, hasError: Bool, forecast: ProfitForecast? = nil) {
+            self.forecast = forecast
             self.id = id
             self.name = name
             self.profit = profit
@@ -39,11 +42,15 @@ public struct SharedSummary: Codable, Equatable, Sendable {
     public var pointCount: Int
     public var updatedAt: Date
     public var isMock: Bool
+    /// Прогноз по всем точкам на конец месяца.
+    public var totalForecast: ProfitForecast?
 
     /// Старше — виджет показывает сумму серой и время обновления.
     public static let staleAfter: TimeInterval = 2 * 3600
 
-    public init(total: Double?, totalScale: MoneyScale, points: [Point], pointCount: Int, updatedAt: Date, isMock: Bool = false) {
+    public init(total: Double?, totalScale: MoneyScale, points: [Point], pointCount: Int, updatedAt: Date, isMock: Bool = false,
+                totalForecast: ProfitForecast? = nil) {
+        self.totalForecast = totalForecast
         self.total = total
         self.totalScale = totalScale
         self.points = points
@@ -68,7 +75,8 @@ public struct SharedSummary: Codable, Equatable, Sendable {
                 threshold: snapshot.estimate.threshold,
                 todayRevenue: snapshot.today?.revenue ?? 0,
                 todayCups: snapshot.today?.cups ?? 0,
-                hasError: failed
+                hasError: failed,
+                forecast: dashboard.forecast(for: point)
             )
         }
         self.init(
@@ -77,7 +85,8 @@ public struct SharedSummary: Codable, Equatable, Sendable {
             points: points,
             pointCount: dashboard.store.points.count,
             updatedAt: dashboard.lastRefresh ?? now,
-            isMock: dashboard.isMock
+            isMock: dashboard.isMock,
+            totalForecast: dashboard.totalForecast
         )
     }
 

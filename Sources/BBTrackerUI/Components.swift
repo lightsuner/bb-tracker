@@ -8,18 +8,21 @@ public struct ThresholdBar: View {
     let revenue: Double
     let threshold: Double
     var height: CGFloat = 4
+    /// Ожидаемая выручка к концу месяца: светлая часть полосы.
+    var forecastRevenue: Double?
     /// Перерисовать при смене языка (тексты — из `L`).
     @Environment(\.appLanguage) private var language
 
-    public init(revenue: Double, threshold: Double, height: CGFloat = 4) {
+    public init(revenue: Double, threshold: Double, height: CGFloat = 4, forecastRevenue: Double? = nil) {
         self.revenue = revenue
         self.threshold = threshold
         self.height = height
+        self.forecastRevenue = forecastRevenue
     }
 
     /// Засечка выше полосы, чтобы её было видно на любом цвете.
     private var markerHeight: CGFloat { height + 8 }
-    private var layout: ThresholdBarLayout { ThresholdBarLayout(revenue: revenue, threshold: threshold) }
+    private var layout: ThresholdBarLayout { ThresholdBarLayout(revenue: revenue, threshold: threshold, forecastRevenue: forecastRevenue) }
     private var above: Bool { revenue >= threshold }
 
     public var body: some View {
@@ -28,6 +31,12 @@ public struct ThresholdBar: View {
             let layout = layout
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.secondary.opacity(0.18)).frame(height: height)
+                // Прогноз: та же краска светлее — куда дорастёт выручка к концу месяца.
+                if let forecast = layout.forecast, let expected = forecastRevenue {
+                    Capsule()
+                        .fill((expected >= threshold ? Palette.positiveFill : Palette.negativeFill).opacity(0.4))
+                        .frame(width: max(width * forecast, height), height: height)
+                }
                 Capsule()
                     .fill(above ? Palette.positiveFill : Palette.negativeFill)
                     .frame(width: max(width * layout.fill, layout.fill > 0 ? height : 0), height: height)
@@ -42,6 +51,39 @@ public struct ThresholdBar: View {
         }
         .frame(height: markerHeight)
         .accessibilityLabel(L.revenueOfThreshold(Money.eur(revenue), Money.eur(threshold)))
+    }
+}
+
+/// «прогноз ≈ +770 €» и под ним мелко «от +640 до +900 €»: прогноз вашей прибыли на конец месяца (`Forecast`).
+public struct ForecastLabel: View {
+    let forecast: ProfitForecast?
+    let scale: MoneyScale
+    var alignment: HorizontalAlignment = .trailing
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
+
+    public init(forecast: ProfitForecast?, scale: MoneyScale, alignment: HorizontalAlignment = .trailing) {
+        self.forecast = forecast
+        self.scale = scale
+        self.alignment = alignment
+    }
+
+    public var body: some View {
+        if let forecast {
+            VStack(alignment: alignment, spacing: 0) {
+                (Text("\(L.forecastWord) ")
+                    + Text(L.approximately(Money.signedEur(forecast.share)))
+                        .foregroundColor(Money.color(forecast.share, scale: scale))
+                        .fontWeight(.semibold))
+                    .lineLimit(1)
+                Text(L.forecastRange(Money.signedEur(forecast.low), Money.signedEur(forecast.high)))
+                    .font(.caption2)
+                    .lineLimit(1)
+            }
+            .monospacedDigit()
+            .help(L.forecastHelp)
+            .accessibilityIdentifier("forecast")
+        }
     }
 }
 
@@ -114,5 +156,32 @@ public struct PointsInProfitBadge: View {
         .overlay(RoundedRectangle(cornerRadius: fontSize * 0.45).strokeBorder(muted.opacity(0.7), lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L.Widget.inProfit(Money.integer(value.inProfit), of: Money.integer(value.total)))
+    }
+}
+
+/// «сегодня +45,20 €» под итогом: прирост вашей прибыли за сегодня по всем точкам.
+/// Цвет — по шкале итога, делённой на 30 (дневная шкала).
+public struct TodayGainLabel: View {
+    let gain: Double?
+    let scale: MoneyScale
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
+
+    public init(gain: Double?, scale: MoneyScale) {
+        self.gain = gain
+        self.scale = scale
+    }
+
+    public var body: some View {
+        if let gain {
+            (Text("\(L.todayWord) ")
+                + Text(Money.signedEurCents(gain))
+                    .foregroundColor(Money.color(gain, scale: scale.scaled(by: MoneyScale.dayFactor)))
+                    .fontWeight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .help(L.todayGainHelp)
+                .accessibilityIdentifier("todayGain")
+        }
     }
 }

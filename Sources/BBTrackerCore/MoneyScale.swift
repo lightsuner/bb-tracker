@@ -39,6 +39,9 @@ public struct MoneyScale: Codable, Equatable, Sendable {
         points.map(point).reduce(MoneyScale(min: 0, max: 0)) { MoneyScale(min: $0.min + $1.min, max: $0.max + $1.max) }
     }
 
+    /// Шкала для прироста за день: месячная шкала, делённая на 30.
+    public static let dayFactor = 1.0 / 30
+
     /// Положение суммы: −1 (минимум) … 0 … 1 (максимум), с обрезкой по краям.
     public func position(_ value: Double) -> Double {
         if value < 0 { return min < 0 ? Swift.max(value / -min, -1) : -1 }

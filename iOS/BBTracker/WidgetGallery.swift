@@ -19,7 +19,13 @@ struct WidgetGalleryView: View {
                 VStack(spacing: 22) {
                     HStack(spacing: 22) {
                         widget(summary, size: .small, width: 170)
-                        widget(summary, size: .small, width: 170).hidden()
+                        // Экран блокировки: кольцо одним цветом на тёмном фоне.
+                        SummaryWidgetView(summary: summary, size: .circular)
+                            .frame(width: 76, height: 76)
+                            .foregroundStyle(.white)
+                            .frame(width: 170, height: 170)
+                            .background(Color(red: 0.17, green: 0.20, blue: 0.25), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                            .environment(\.colorScheme, .dark)
                     }
                     widget(summary, size: .medium, width: 362)
                 }

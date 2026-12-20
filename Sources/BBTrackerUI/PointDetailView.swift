@@ -7,14 +7,17 @@ public struct PointDetailView: View {
     let state: PointState?
     let snapshot: PointSnapshot?
     let auth: AuthStatus
+    /// Прогноз на конец месяца: светлая часть полосы и строка под формулой.
+    let forecast: ProfitForecast?
     /// Перерисовать при смене языка (тексты — из `L`).
     @Environment(\.appLanguage) private var language
 
-    public init(point: CoffeePoint, state: PointState?, snapshot: PointSnapshot?, auth: AuthStatus) {
+    public init(point: CoffeePoint, state: PointState?, snapshot: PointSnapshot?, auth: AuthStatus, forecast: ProfitForecast? = nil) {
         self.point = point
         self.state = state
         self.snapshot = snapshot
         self.auth = auth
+        self.forecast = forecast
     }
 
     public var body: some View {
@@ -53,7 +56,7 @@ public struct PointDetailView: View {
     private func profit(_ s: PointSnapshot) -> some View {
         let e = s.estimate
         return VStack(alignment: .leading, spacing: 3) {
-            ThresholdBar(revenue: e.revenue, threshold: e.threshold, height: 6)
+            ThresholdBar(revenue: e.revenue, threshold: e.threshold, height: 6, forecastRevenue: forecast?.revenue)
             HStack {
                 Text("\(Money.eur(e.revenue)) / \(Money.eur(e.threshold))")
                 Spacer()
@@ -67,6 +70,20 @@ public struct PointDetailView: View {
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .help("(\(Money.eur(e.revenue)) − \(Money.eur(e.threshold))) × \(Money.coefficient(e.coefficient))")
+            if let gain = s.todayGain, let today = s.today {
+                Text(L.todayGainLine(Money.signedEurCents(gain.share), Money.eur(today.revenue),
+                                     Money.coefficient(e.coefficient), Money.percent(point.sharePercent)))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .help(L.todayGainHelp)
+            }
+            if let forecast {
+                Text("\(L.forecastForMonth) \(L.approximately(Money.signedEur(forecast.share))), "
+                     + L.forecastRange(Money.signedEur(forecast.low), Money.signedEur(forecast.high)))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .help(L.forecastHelp)
+            }
             if let last = s.periods[.lastMonth] {
                 let lastShare = ProfitFormula.share(
                     of: ProfitFormula.pointProfit(revenue: last.revenue, threshold: e.threshold, coefficient: e.coefficient),

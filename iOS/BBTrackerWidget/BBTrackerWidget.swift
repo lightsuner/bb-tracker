@@ -57,7 +57,7 @@ struct SummaryWidget: Widget {
         }
         .configurationDisplayName(L.Widget.name)
         .description(L.Widget.description)
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
     }
 }
 
@@ -66,6 +66,14 @@ struct SummaryWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        SummaryWidgetView(summary: entry.summary, size: family == .systemMedium ? .medium : .small, now: entry.date)
+        SummaryWidgetView(summary: entry.summary, size: size, now: entry.date)
+    }
+
+    private var size: SummaryWidgetView.Size {
+        switch family {
+        case .systemMedium: .medium
+        case .accessoryCircular: .circular
+        default: .small
+        }
     }
 }

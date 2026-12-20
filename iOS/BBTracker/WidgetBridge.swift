@@ -33,7 +33,7 @@ final class WidgetBridge {
     func saveNow() {
         guard let dashboard else { return }
         let current = WidgetSettings(store: dashboard.store, baseURL: dashboard.configuration.baseURL,
-                                     language: language?.language)
+                                     language: language?.language, forecastModels: dashboard.forecastModels)
         if current != lastSettings, let settings {
             // Сменился язык — перерисовать виджет, даже если сводка та же.
             let languageChanged = lastSettings != nil && lastSettings?.language != current.language

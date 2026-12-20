@@ -26,11 +26,41 @@ public enum ProfitFormula {
         pointProfit * percent / 100
     }
 
+    /// Прирост за день: формула линейна по выручке, поэтому каждый евро выручки за день добавляет
+    /// `коэффициент × ваш %` к вашей прибыли за месяц, а порог (месячный) в приросте не участвует:
+    ///
+    ///     прирост прибыли точки = выручка за день × коэффициент
+    ///     прирост вашей прибыли = прирост прибыли точки × ваш %
+    ///
+    /// За месяц приросты складываются в «ваша прибыль + порог × коэффициент × ваш %», а не в вашу прибыль.
+    public static func dayGain(revenue: Double, coefficient: Double, percent: Double) -> ProfitGain {
+        let point = cents(revenue * coefficient)
+        return ProfitGain(pointProfit: point, share: cents(share(of: point, percent: percent)))
+    }
+
+    /// Ваша часть постоянных расходов за месяц: на столько ваша прибыль в минусе при нулевой выручке.
+    public static func fixedCost(threshold: Double, coefficient: Double, percent: Double) -> Double {
+        cents(share(of: cents(threshold * coefficient), percent: percent))
+    }
+
     /// Округление до центов (половина — от нуля). Прибыль и доля точки хранятся в центах,
     /// итог — сумма уже округлённых долей, поэтому он совпадает с суммой цифр на экране.
     public static func cents(_ value: Double) -> Double {
         (value * 100).rounded(.toNearestOrAwayFromZero) / 100
     }
+}
+
+/// Прирост прибыли за день (с центами): точки и ваш.
+public struct ProfitGain: Codable, Equatable, Sendable {
+    public var pointProfit: Double
+    public var share: Double
+
+    public init(pointProfit: Double, share: Double) {
+        self.pointProfit = pointProfit
+        self.share = share
+    }
+
+    public static let zero = ProfitGain(pointProfit: 0, share: 0)
 }
 
 /// Актуальное значение: выручка за месяц на сегодня против полного месячного порога.

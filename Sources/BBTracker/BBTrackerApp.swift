@@ -9,6 +9,7 @@ struct BBTrackerApp: App {
     @MainActor private static var sleepObserver: SleepObserver?
     @StateObject private var store: PointStore
     @StateObject private var dashboard: Dashboard
+    @StateObject private var history: HistoryStore
     @StateObject private var launchAtLogin = LaunchAtLogin()
     @StateObject private var language: LanguageSettings
 
@@ -27,13 +28,15 @@ struct BBTrackerApp: App {
                                         forced: configuration.language)
         _language = StateObject(wrappedValue: language)
         let store = isMock || fakeServer ? PointStore.demo(withPasswords: fakeServer) : PointStore()
-        let dashboard = Dashboard(store: store, isMock: isMock, configuration: configuration)
+        let history = HistoryStore.forLaunch(store: store, isMock: isMock, testServer: fakeServer, configuration: configuration)
+        let dashboard = Dashboard(store: store, isMock: isMock, configuration: configuration, history: history)
+        _history = StateObject(wrappedValue: history)
         _store = StateObject(wrappedValue: store)
         _dashboard = StateObject(wrappedValue: dashboard)
         Self.sleepObserver = SleepObserver(dashboard: dashboard)
         // Картинка — только в тестовых режимах: настоящие суммы в файл не пишем.
         if let path = env["BBTRACKER_SNAPSHOT"], isMock || fakeServer {
-            SnapshotExporter.export(store: store, dashboard: dashboard, to: path)
+            SnapshotExporter.export(store: store, dashboard: dashboard, history: history, to: path)
         }
     }
 
@@ -64,6 +67,15 @@ struct BBTrackerApp: App {
                 .appLanguage(language)
         }
         .defaultSize(MainWindowView.defaultSize)
+
+        Window(Text(L.Analytics.title), id: AnalyticsWindowView.windowID) {
+            AnalyticsWindowView()
+                .environmentObject(store)
+                .environmentObject(dashboard)
+                .environmentObject(history)
+                .appLanguage(language)
+        }
+        .defaultSize(AnalyticsWindowView.defaultSize)
 
         Window(Text(L.settingsWindowTitle), id: SettingsView.windowID) {
             SettingsView()

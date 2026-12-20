@@ -85,10 +85,32 @@ extension L {
 
     // MARK: - Карточка и подробности точки
 
-    /// После текста вид рисует значок чашки (SF Symbol): эмодзи ☕ на iPhone может не отрисоваться.
-    public static func todaySummary(_ revenue: String, _ cups: String) -> String {
-        tr(en: "today \(revenue) · \(cups)", ru: "сегодня \(revenue) · \(cups)")
+    /// «сегодня» перед приростом: «сегодня +16,97 € · 303 € · 116».
+    public static var todayWord: String { tr(en: "today", ru: "сегодня") }
+    /// «прогноз» перед суммой прогноза на конец месяца.
+    public static var forecastWord: String { tr(en: "forecast", ru: "прогноз") }
+    /// «прогноз на месяц» — подпись в виджете.
+    public static var forecastForMonth: String { tr(en: "forecast for the month", ru: "прогноз на месяц") }
+    /// Диапазон прогноза: «от +640 до +900 €».
+    public static func forecastRange(_ low: String, _ high: String) -> String {
+        tr(en: "\(low) to \(high)", ru: "от \(low) до \(high)")
     }
+    /// Сумма прогноза: «≈ +770 €».
+    public static func approximately(_ amount: String) -> String { "≈ \(amount)" }
+    public static var forecastHelp: String {
+        tr(en: "Expected profit at the end of the month: revenue so far plus a usual day's revenue for each remaining day (by weekday, from the last 8 weeks), through the same formula with the threshold. The range covers about 4 months out of 5.",
+           ru: "Ожидаемая прибыль на конец месяца: выручка на сейчас плюс обычная выручка каждого оставшегося дня (по дню недели, за последние 8 недель), по той же формуле с порогом. В диапазон итог попадает примерно в 4 месяцах из 5.")
+    }
+    /// «из 770» — под суммой в кольце на экране блокировки.
+    public static func outOf(_ amount: String) -> String { tr(en: "of \(amount)", ru: "из \(amount)") }
+    public static var todayGainHelp: String {
+        tr(en: "How much your profit grew today: today's revenue × coefficient × your %",
+           ru: "Насколько сегодня выросла ваша прибыль: выручка за сегодня × коэффициент × ваш %")
+    }
+    public static func todayGainLine(_ gain: String, _ revenue: String, _ coefficient: String, _ percent: String) -> String {
+        tr(en: "today \(gain) = \(revenue) × \(coefficient) × \(percent)", ru: "сегодня \(gain) = \(revenue) × \(coefficient) × \(percent)")
+    }
+    public static func todayGainTotal(_ gain: String) -> String { tr(en: "today \(gain)", ru: "сегодня \(gain)") }
     public static func yourShareHelp(_ percent: String) -> String {
         tr(en: "Your \(percent) of the point's profit for the month", ru: "Ваши \(percent) от прибыли точки за месяц")
     }
@@ -118,6 +140,50 @@ extension L {
     public static var machinesOnline: String { tr(en: "Online in the last hour", ru: "На связи за последний час") }
     public static var machinesSilentShort: String { tr(en: "Silent 1–24 h", ru: "Молчат 1–24 ч") }
     public static var machinesSilentLong: String { tr(en: "Silent over 24 h", ru: "Молчат больше 24 ч") }
+
+    // MARK: - Аналитика
+
+    public enum Analytics {
+        public static var title: String { tr(en: "Analytics", ru: "Аналитика") }
+        public static var period: String { tr(en: "Period", ru: "Период") }
+        public static var from: String { tr(en: "From", ru: "С") }
+        public static var to: String { tr(en: "To", ru: "По") }
+        public static var points: String { tr(en: "Points", ru: "Точки") }
+        public static var allPoints: String { tr(en: "All points", ru: "Все точки") }
+        public static func deleted(_ name: String) -> String { tr(en: "\(name) (deleted)", ru: "\(name) (удалена)") }
+        public static func preset(_ preset: AnalyticsPreset) -> String {
+            switch preset {
+            case .today: return tr(en: "Today", ru: "Сегодня")
+            case .last7Days: return tr(en: "7 days", ru: "7 дней")
+            case .last30Days: return tr(en: "30 days", ru: "30 дней")
+            case .thisMonth: return tr(en: "This month", ru: "Этот месяц")
+            case .lastMonth: return tr(en: "Last month", ru: "Прошлый месяц")
+            case .thisYear: return tr(en: "This year", ru: "Этот год")
+            case .allTime: return tr(en: "All time", ru: "Всё время")
+            case .custom: return tr(en: "Custom", ru: "Свой период")
+            }
+        }
+        public static var profit: String { tr(en: "Your profit", ru: "Ваша прибыль") }
+        public static var revenue: String { tr(en: "Revenue", ru: "Выручка") }
+        public static var cups: String { tr(en: "Cups", ru: "Чашек") }
+        public static var averageGain: String { tr(en: "Avg. per day", ru: "В среднем за день") }
+        public static var dailyGain: String { tr(en: "Daily gain", ru: "Прирост по дням") }
+        public static var monthlyProfit: String { tr(en: "Profit by month", ru: "Прибыль по месяцам") }
+        public static var cumulative: String { tr(en: "Accumulated profit", ru: "Накопленная прибыль") }
+        public static var byPoint: String { tr(en: "By point", ru: "По точкам") }
+        public static var day: String { tr(en: "Day", ru: "День") }
+        public static var month: String { tr(en: "Month", ru: "Месяц") }
+        public static var amount: String { tr(en: "Amount", ru: "Сумма") }
+        public static var point: String { tr(en: "Point", ru: "Точка") }
+        public static var noHistory: String {
+            tr(en: "No history for this period yet. It builds up with every refresh: each day the app saves revenue and profit of every point; yesterday and last month it fills in from MoMa by itself.",
+               ru: "За этот период истории пока нет. Она копится с каждым обновлением: каждый день приложение сохраняет выручку и прибыль каждой точки, а вчерашний день и прошлый месяц дописывает из MoMa само.")
+        }
+        public static var footnote: String {
+            tr(en: "Daily gain = revenue for the day × coefficient × your %. Accumulated profit follows the formula: a month taken from its first day starts below zero by your part of the threshold, as in the menu; a month taken from the middle adds up daily gains. Days when the app did not refresh are empty; the month total still comes from MoMa.",
+               ru: "Прирост за день = выручка за день × коэффициент × ваш %. Накопленная прибыль — по формуле: месяц, взятый с первого числа, начинается с минуса на вашу часть порога, как в панели; месяц, взятый с середины, — сумма приростов. Дни, когда приложение не обновлялось, пустые; итог месяца всё равно берётся из MoMa.")
+        }
+    }
 
     // MARK: - Как посчитать порог и коэффициент
 

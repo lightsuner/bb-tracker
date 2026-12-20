@@ -7,6 +7,7 @@ struct BBTrackerPhoneApp: App {
     @MainActor private static var widgetBridge: WidgetBridge?
     @StateObject private var store: PointStore
     @StateObject private var dashboard: Dashboard
+    @StateObject private var history: HistoryStore
     @StateObject private var language: LanguageSettings
     @Environment(\.scenePhase) private var scenePhase
 
@@ -24,7 +25,9 @@ struct BBTrackerPhoneApp: App {
         _language = StateObject(wrappedValue: language)
         let store = isMock || testServer ? PointStore.demo(withPasswords: testServer) : Self.makeStore()
         _store = StateObject(wrappedValue: store)
-        let dashboard = Dashboard(store: store, isMock: isMock, configuration: configuration)
+        let history = HistoryStore.forLaunch(store: store, isMock: isMock, testServer: testServer, configuration: configuration)
+        _history = StateObject(wrappedValue: history)
+        let dashboard = Dashboard(store: store, isMock: isMock, configuration: configuration, history: history)
         _dashboard = StateObject(wrappedValue: dashboard)
         // Виджет и фоновое обновление — только с настоящими данными: тестовые режимы их не трогают.
         if !isMock && !testServer {
@@ -43,11 +46,14 @@ struct BBTrackerPhoneApp: App {
                           rejections: .shared(SharedKeychain.rejections(accessGroup: group)))
     }
 
-    /// Экран приложения; в тестовом режиме `BBTRACKER_SNAPSHOT_VIEW=widgets` — виджеты для снимка экрана.
+    /// Экран приложения; в тестовом режиме `BBTRACKER_SNAPSHOT_VIEW=widgets` — виджеты для снимка экрана,
+    /// `analytics` — сразу экран аналитики (период — `BBTRACKER_ANALYTICS_PERIOD`).
     @ViewBuilder private var rootView: some View {
         let env = ProcessInfo.processInfo.environment
         if env["BBTRACKER_MOCK"] == "1" && env["BBTRACKER_SNAPSHOT_VIEW"] == "widgets" {
             WidgetGalleryView()
+        } else if env["BBTRACKER_MOCK"] == "1" && env["BBTRACKER_SNAPSHOT_VIEW"] == "analytics" {
+            NavigationStack { AnalyticsScreen() }
         } else {
             RootView()
         }
@@ -58,6 +64,7 @@ struct BBTrackerPhoneApp: App {
             rootView
                 .environmentObject(store)
                 .environmentObject(dashboard)
+                .environmentObject(history)
                 .appLanguage(language)
                 // В переключателе приложений и при уходе с экрана суммы закрыты шторкой.
                 .overlay {

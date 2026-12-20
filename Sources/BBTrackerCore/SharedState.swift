@@ -60,17 +60,22 @@ public struct WidgetSettings: Codable, Equatable, Sendable {
     public var signInRoute: Int?
     /// Язык приложения: виджет показывает тексты на нём же. `nil` (записи прежних версий) — язык системы.
     public var language: AppLanguage?
+    /// Обычный день каждой точки для прогноза (история есть только у приложения). `nil` — записи прежних версий.
+    public var forecastModels: [UUID: ForecastModel]?
 
-    public init(points: [CoffeePoint], signInRoute: Int?, language: AppLanguage? = nil) {
+    public init(points: [CoffeePoint], signInRoute: Int?, language: AppLanguage? = nil,
+                forecastModels: [UUID: ForecastModel]? = nil) {
         self.points = points
         self.signInRoute = signInRoute
         self.language = language
+        self.forecastModels = forecastModels
     }
 
     @MainActor
     public init(store: PointStore, baseURL: URL = MoMaClient.defaultBaseURL, routes: SignInRouteMemory = .shared,
-                language: AppLanguage? = nil) {
-        self.init(points: store.points, signInRoute: routes.index(for: baseURL), language: language)
+                language: AppLanguage? = nil, forecastModels: [UUID: ForecastModel]? = nil) {
+        self.init(points: store.points, signInRoute: routes.index(for: baseURL), language: language,
+                  forecastModels: forecastModels)
     }
 
     public static let service = "\(AppIdentity.id).widget-settings"
@@ -133,7 +138,7 @@ public enum WidgetRefresh {
         if let route = settings.signInRoute { configuration.routes.set(route, for: configuration.baseURL) }
         var configuration = configuration
         configuration.autoRefresh = false
-        let dashboard = Dashboard(store: store, configuration: configuration)
+        let dashboard = Dashboard(store: store, configuration: configuration, forecastModels: settings.forecastModels ?? [:])
         await dashboard.refreshAndWait()
         let allOK = store.points.allSatisfy { point in
             if case .ok? = dashboard.states[point.id] { return true }

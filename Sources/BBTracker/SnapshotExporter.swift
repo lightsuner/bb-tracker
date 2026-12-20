@@ -9,22 +9,24 @@ import BBTrackerCore
 enum SnapshotExporter {
     static var isActive: Bool { ProcessInfo.processInfo.environment["BBTRACKER_SNAPSHOT"] != nil }
 
-    static func export(store: PointStore, dashboard: Dashboard, to path: String) {
+    static func export(store: PointStore, dashboard: Dashboard, history: HistoryStore, to path: String) {
         Task { @MainActor in
             for _ in 0..<100 where dashboard.lastRefresh == nil {
                 try? await Task.sleep(nanoseconds: 100_000_000)
             }
-            // BBTRACKER_SNAPSHOT_VIEW=main — окно приложения, menubar — подпись в строке меню
-            // (тёмная и светлая), иначе меню.
+            // BBTRACKER_SNAPSHOT_VIEW=main — окно приложения, analytics — окно аналитики
+            // (период — BBTRACKER_ANALYTICS_PERIOD), menubar — подпись в строке меню (тёмная и светлая), иначе меню.
             let content: AnyView
             switch ProcessInfo.processInfo.environment["BBTRACKER_SNAPSHOT_VIEW"] {
             case "main": content = AnyView(MainWindowView())
+            case "analytics": content = AnyView(AnalyticsWindowView())
             case "menubar": content = AnyView(menuBarLabels(dashboard))
             default: content = AnyView(MenuContentView())
             }
             let view = content
                 .environmentObject(store)
                 .environmentObject(dashboard)
+                .environmentObject(history)
                 .background(Color(nsColor: .windowBackgroundColor))
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
