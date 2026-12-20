@@ -5,6 +5,7 @@ How to build, test and release BB Tracker. The project's internal name is **BBTr
 - macOS 13+, universal (Apple Silicon + Intel), about 2 MB, Swift 6 + SwiftUI, no third-party libraries.
 - iPhone app: iOS 17+, shares the logic (`BBTrackerCore`) and UI pieces (`BBTrackerUI`) with the Mac app.
 - Passwords are stored in the Keychain; access tokens live only in memory.
+- History (by day and by month) is stored in SQLite: `~/Library/Application Support/com.turretlabs.bbtracker/history.sqlite` on the Mac, the app's own container on iPhone.
 - The bundle id is `com.turretlabs.bbtracker` (Mac and iPhone).
 
 ## Build and run
@@ -31,12 +32,13 @@ BBTRACKER_MOCK=1 ".build/debug/BBTracker"
 
 - `BBTRACKER_MOCK_COUNT=4`: number of points (default 3);
 - `BBTRACKER_MOCK_DAY=31`: day of the current month for test data (monthly revenue grows towards the end of the month);
+- `BBTRACKER_ANALYTICS_PERIOD=thisYear`: the period the analytics window opens with (`today`, `last7Days`, `last30Days`, `thisMonth`, `lastMonth`, `thisYear`, `allTime`); test data comes with 14 months of history;
 - `BBTRACKER_LANGUAGE=en|ru`: interface language;
-- `BBTRACKER_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBTRACKER_SNAPSHOT_VIEW=main` renders the app window, `menubar` the menu bar label in dark and light);
-- `BBTRACKER_OPEN_WINDOW=main`: open the window at launch.
-- iPhone only: `BBTRACKER_SNAPSHOT_VIEW=widgets` shows both widget sizes on a Home Screen-like background (for screenshots).
+- `BBTRACKER_SNAPSHOT=/tmp/menu.png`: render the menu bar panel to PNG and quit (`BBTRACKER_SNAPSHOT_VIEW=main` renders the app window, `analytics` the analytics window, `menubar` the menu bar label in dark and light);
+- `BBTRACKER_OPEN_WINDOW=main|analytics|settings`: open a window at launch.
+- iPhone only: `BBTRACKER_SNAPSHOT_VIEW=widgets` shows the widgets (small, medium and the Lock Screen ring) on a Home Screen-like background, `analytics` opens the analytics screen (for screenshots).
 
-`./scripts/screenshots.sh` regenerates the README images in `docs/images`: the app window in light and dark mode, the menu bar panel, the iPhone screen and the iPhone widgets, in English and Russian. The window is captured with `screencapture`, so your terminal needs the Screen Recording permission. The iPhone screen is captured in the simulator (`SIMULATOR`, default iPhone 17 Pro; `SKIP_IPHONE=1` skips it).
+`./scripts/screenshots.sh` regenerates the README images in `docs/images`: the app window and the analytics window in light and dark mode, the menu bar panel, the iPhone screen, iPhone analytics and the iPhone widgets, in English and Russian. Test data is taken on the 23rd of the current month, so the forecast is visible. The window is captured with `screencapture`, so your terminal needs the Screen Recording permission. The iPhone screen is captured in the simulator (`SIMULATOR`, default iPhone 17 Pro; `SKIP_IPHONE=1` skips it).
 
 ## Tests
 
@@ -46,7 +48,7 @@ BBTRACKER_MOCK=1 ".build/debug/BBTracker"
 
 Runs everything: macOS, the package in the iOS simulator and the iPhone app (`mac`, `ios`, `phone` run them separately). Logic only: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` (needs Xcode: the tests use Swift Testing).
 
-The tests cover `BBTrackerCore`: the profit formula and cents, the money color scale, the threshold bar, number formatting, parsing of the server's widgets, ECB exchange rates, currency conversion, the API client against a local stub server (sign-in variants, token refresh), points and passwords (memory and Keychain), refresh logic (totals, rejected sign-in, last good snapshot, coefficient changes) and languages.
+The tests cover `BBTrackerCore`: the profit formula and cents, the money color scale, the threshold bar, number formatting, parsing of the server's widgets, ECB exchange rates, currency conversion, the API client against a local stub server (sign-in variants, token refresh), points and passwords (memory and Keychain), refresh logic (totals, rejected sign-in, last good snapshot, coefficient changes), the history and its SQLite database, analytics periods and charts, the month-end forecast with Czech and Slovak public holidays, and languages.
 
 A stress test (leaks, memory, speed) against a local fake server is described in [AGENTS.md](../AGENTS.md).
 

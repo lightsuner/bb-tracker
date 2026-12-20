@@ -1,8 +1,11 @@
 #!/bin/bash
-# Картинки для README (docs/images): окно приложения (светлое и тёмное), панель меню, экран и виджеты iPhone, на английском и русском.
-# Только тестовые данные (BBTRACKER_MOCK=1), конец месяца (BBTRACKER_MOCK_DAY=31) — ваши точки и пароли не трогаются.
+# Картинки для README (docs/images): окно приложения и окно аналитики (светлые и тёмные), панель меню,
+# экран, аналитика и виджеты iPhone, на английском и русском.
+# Только тестовые данные (BBTRACKER_MOCK=1), 23-е число (BBTRACKER_MOCK_DAY=23: месяц ещё идёт, виден прогноз),
+# аналитика — за год (BBTRACKER_ANALYTICS_PERIOD=thisYear). Ваши точки и пароли не трогаются.
 # Окно снимается по-настоящему через screencapture: нужно разрешение «Запись экрана» для терминала.
-# iPhone — в симуляторе (SIMULATOR, по умолчанию iPhone 17 Pro); SKIP_IPHONE=1 — без него.
+# iPhone — в симуляторе (SIMULATOR, по умолчанию iPhone 17 Pro); SKIP_IPHONE=1 — без него, SKIP_MAC=1 — только iPhone.
+# PHONE_WAIT — сколько секунд ждать запуска приложения в симуляторе перед снимком (по умолчанию 8).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,9 +17,10 @@ mkdir -p "$OUT"
 
 swift build >&2
 BIN=".build/debug/BBTracker"
-export BBTRACKER_MOCK=1 BBTRACKER_MOCK_DAY=31
+export BBTRACKER_MOCK=1 BBTRACKER_MOCK_DAY=23 BBTRACKER_ANALYTICS_PERIOD=thisYear
 
 for LANG_CODE in en ru; do
+    [ "${SKIP_MAC:-}" = 1 ] && break
     # Панель меню: ImageRenderer не рисует кнопки, поэтому нижняя строка с кнопками обрезается.
     BBTRACKER_LANGUAGE=$LANG_CODE BBTRACKER_SNAPSHOT="$TMP/menu.png" "$BIN"
     swift "$TOOLS" crop "$TMP/menu.png" "$OUT/menu-$LANG_CODE.png" 576
@@ -31,6 +35,16 @@ for LANG_CODE in en ru; do
         kill "$PID"
         wait "$PID" 2>/dev/null || true
         swift "$TOOLS" crop "$TMP/window.png" "$OUT/window-$LANG_CODE-$THEME.png" 790
+
+        # Окно аналитики: до таблицы по точкам.
+        BBTRACKER_LANGUAGE=$LANG_CODE BBTRACKER_OPEN_WINDOW=analytics "$BIN" "${APPEARANCE[@]}" >/dev/null 2>&1 &
+        PID=$!
+        sleep 4
+        WID=$(swift "$TOOLS" window-id "$PID")
+        screencapture -o -x -l "$WID" "$TMP/analytics.png"
+        kill "$PID"
+        wait "$PID" 2>/dev/null || true
+        swift "$TOOLS" crop "$TMP/analytics.png" "$OUT/analytics-$LANG_CODE-$THEME.png" 1560
     done
 done
 
@@ -50,19 +64,28 @@ if [ "${SKIP_IPHONE:-}" != 1 ]; then
         for THEME in light dark; do
             xcrun simctl ui "$SIM" appearance "$THEME"
             xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
-            SIMCTL_CHILD_BBTRACKER_MOCK=1 SIMCTL_CHILD_BBTRACKER_MOCK_DAY=31 SIMCTL_CHILD_BBTRACKER_LANGUAGE=$LANG_CODE \
+            SIMCTL_CHILD_BBTRACKER_MOCK=1 SIMCTL_CHILD_BBTRACKER_MOCK_DAY=23 SIMCTL_CHILD_BBTRACKER_LANGUAGE=$LANG_CODE \
                 xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
-            sleep 4
+            sleep "${PHONE_WAIT:-8}"
             xcrun simctl io "$SIM" screenshot --type=png "$TMP/phone.png" 2>/dev/null
             swift "$TOOLS" crop "$TMP/phone.png" "$OUT/iphone-$LANG_CODE-$THEME.png" 1412
 
             # Виджеты (маленький и средний) на фоне домашнего экрана: тестовый экран WidgetGalleryView.
             xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
-            SIMCTL_CHILD_BBTRACKER_MOCK=1 SIMCTL_CHILD_BBTRACKER_MOCK_DAY=31 SIMCTL_CHILD_BBTRACKER_LANGUAGE=$LANG_CODE \
+            SIMCTL_CHILD_BBTRACKER_MOCK=1 SIMCTL_CHILD_BBTRACKER_MOCK_DAY=23 SIMCTL_CHILD_BBTRACKER_LANGUAGE=$LANG_CODE \
                 SIMCTL_CHILD_BBTRACKER_SNAPSHOT_VIEW=widgets xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
-            sleep 4
+            sleep "${PHONE_WAIT:-8}"
             xcrun simctl io "$SIM" screenshot --type=png "$TMP/widgets.png" 2>/dev/null
             swift "$TOOLS" crop "$TMP/widgets.png" "$OUT/iphone-widgets-$LANG_CODE-$THEME.png" 1412
+
+            # Аналитика за год.
+            xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
+            SIMCTL_CHILD_BBTRACKER_MOCK=1 SIMCTL_CHILD_BBTRACKER_MOCK_DAY=23 SIMCTL_CHILD_BBTRACKER_LANGUAGE=$LANG_CODE \
+                SIMCTL_CHILD_BBTRACKER_SNAPSHOT_VIEW=analytics SIMCTL_CHILD_BBTRACKER_ANALYTICS_PERIOD=thisYear \
+                xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
+            sleep "${PHONE_WAIT:-8}"
+            xcrun simctl io "$SIM" screenshot --type=png "$TMP/phone-analytics.png" 2>/dev/null
+            swift "$TOOLS" crop "$TMP/phone-analytics.png" "$OUT/iphone-analytics-$LANG_CODE-$THEME.png" 1412
         done
     done
     xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
