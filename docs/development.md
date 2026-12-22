@@ -71,7 +71,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The workflow runs on `macos-26` and:
+The workflow runs on `macos-26-intel` (the Apple Silicon runners can be out of capacity; the build is universal either way) and:
 
 1. builds `BB Tracker.app` (`VERSION` from the tag, ad-hoc signature: there is no certificate on the runner);
 2. packs it into a disk image `BB-Tracker-<version>.dmg` (`scripts/make-dmg.sh`) and publishes a GitHub release with that file and generated notes;

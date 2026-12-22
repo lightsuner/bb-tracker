@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-26
+    # Intel: очередь на машины Apple Silicon бывает переполнена, а сборка всё равно Universal.
+    runs-on: macos-26-intel
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
