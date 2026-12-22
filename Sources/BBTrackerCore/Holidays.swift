@@ -52,6 +52,16 @@ public enum HolidayCountry: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Рождественские каникулы: с понедельника недели, где 24 декабря, по 1 января. Вузы и офисы пустеют
+    /// раньше официальных праздников, и рабочие дни 27–31 декабря — тоже не обычные.
+    public static func isWinterBreak(_ day: DayKey, calendar: Calendar = .current) -> Bool {
+        if day.month == 1 { return day.day == 1 }
+        guard day.month == 12 else { return false }
+        let eve = DayKey(year: day.year, month: 12, day: 24)
+        let sinceMonday = (calendar.component(.weekday, from: eve.date(calendar)) + 5) % 7
+        return day >= eve.adding(days: -sinceMonday, calendar: calendar)
+    }
+
     /// Пасхальное воскресенье по григорианскому календарю (алгоритм Мееуса — Джонса — Батчера).
     static func easterSunday(year: Int) -> DayKey {
         let a = year % 19, b = year / 100, c = year % 100

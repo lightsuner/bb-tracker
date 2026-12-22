@@ -71,24 +71,50 @@ struct MainWindowView: View {
         .padding(16)
     }
 
+    /// Широко — заголовок слева, показатели и итог справа; узкое окно — всё столбиком.
     private var summary: some View {
-        HStack(alignment: .firstTextBaseline) {
-            ProfitTitleView(font: .title3.bold())
-            Text(L.allPointsNow).foregroundStyle(.secondary)
-            Spacer()
-            if dashboard.isRefreshing {
-                Text(L.refreshing).font(.caption).foregroundStyle(.secondary)
-            } else if let last = dashboard.lastRefresh {
-                Text(L.updatedLower(last.formatted(date: .omitted, time: .shortened))).font(.caption).foregroundStyle(.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 28) {
+                heading
+                Spacer(minLength: 0)
+                stats
+                total
             }
-            TodayGainLabel(gain: dashboard.totalTodayGain, scale: dashboard.totalScale)
-                .foregroundStyle(.secondary)
-            ForecastLabel(forecast: dashboard.totalForecast, scale: dashboard.totalScale)
-                .foregroundStyle(.secondary)
-            Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
-                .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
+            VStack(alignment: .leading, spacing: 8) {
+                heading
+                total
+                stats
+            }
         }
+    }
+
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ProfitTitleView(font: .title3.bold())
+            Group {
+                if dashboard.isRefreshing {
+                    Text(L.refreshing)
+                } else if let last = dashboard.lastRefresh {
+                    Text(L.allPointsUpdated(last.formatted(date: .omitted, time: .shortened)))
+                } else {
+                    Text(L.allPoints)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var stats: some View {
+        SummaryStats(todayGain: dashboard.totalTodayGain, forecast: dashboard.totalForecast, scale: dashboard.totalScale)
+    }
+
+    private var total: some View {
+        Text(dashboard.totalShare.map(Money.eurCentsPlain) ?? "—")
+            .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
+            .lineLimit(1)
+            .fixedSize()
     }
 
     private var footnote: some View {

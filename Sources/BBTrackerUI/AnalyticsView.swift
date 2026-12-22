@@ -19,6 +19,9 @@ public struct AnalyticsView: View {
     @State private var selectedPoint: UUID?
     /// Перерисовать при смене языка (тексты — из `L`).
     @Environment(\.appLanguage) private var language
+    /// Под мышкой (Mac) или выбранные нажатием (iPhone): столбец и точка накопленной прибыли — подсказка с суммой.
+    @State private var hoverBar: DayKey?
+    @State private var hoverCumulative: DayKey?
 
     public init(history: HistoryStore, points: [CoffeePoint], now: Date = Date(), preset: AnalyticsPreset = .thisMonth, wide: Bool = false) {
         self.history = history
@@ -82,7 +85,7 @@ public struct AnalyticsView: View {
 
     public var body: some View {
         let report = makeReport()
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: wide ? 18 : 20) {
             controls
             Text(rangeText(report.range))
                 .font(.headline)
@@ -93,7 +96,7 @@ public struct AnalyticsView: View {
                 }
                 chartSection(L.Analytics.cumulative) { cumulativeChart(report) }
                 if report.points.count > 1 {
-                    chartSection(L.Analytics.byPoint) { pointsChart(report) }
+                    chartSection(L.Analytics.byPoint) { pointsBreakdown(report) }
                 }
             } else {
                 Text(L.Analytics.noHistory)
@@ -109,7 +112,7 @@ public struct AnalyticsView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 16) {
+            HStack(spacing: wide ? 16 : 10) {
                 Picker(L.Analytics.period, selection: $preset) {
                     ForEach(AnalyticsPreset.allCases) { Text(L.Analytics.preset($0)).tag($0) }
                 }
@@ -132,8 +135,12 @@ public struct AnalyticsView: View {
                     DatePicker(L.Analytics.to, selection: $customEnd, in: ...now, displayedComponents: .date)
                 }
                 .fixedSize()
+                .environment(\.locale, language.dateLocale)
             }
         }
+        #if os(iOS)
+        .buttonStyle(.bordered)
+        #endif
     }
 
     private func rangeText(_ range: DayRange) -> String {
@@ -171,8 +178,8 @@ public struct AnalyticsView: View {
     }
 
     private func chartSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(wide ? .subheadline.weight(.semibold) : .headline)
             content()
         }
     }
@@ -192,15 +199,45 @@ public struct AnalyticsView: View {
     private func barsChart(_ report: AnalyticsReport) -> some View {
         let daily = report.granularity == .day
         let scale = daily ? monthScale.scaled(by: MoneyScale.dayFactor) : monthScale
-        return Chart(report.bars.filter(\.hasData)) { bar in
-            BarMark(
-                x: .value(daily ? L.Analytics.day : L.Analytics.month, bar.day.date(), unit: daily ? .day : .month),
-                y: .value(L.Analytics.amount, bar.value)
-            )
-            .foregroundStyle(Money.color(bar.value, scale: scale))
+        let bars = report.bars.filter(\.hasData)
+        let hoveredIndex = bars.firstIndex { $0.day == hoverBar }
+        let domain = AmountAxis.domain(for: bars.map(\.value))
+        return Chart {
+            ForEach(bars) { bar in
+                BarMark(
+                    x: .value(daily ? L.Analytics.day : L.Analytics.month, bar.day.date(), unit: daily ? .day : .month),
+                    y: .value(L.Analytics.amount, bar.value)
+                )
+                .foregroundStyle(Money.color(bar.value, scale: scale))
+                .opacity(hoveredIndex == nil || hoverBar == bar.day ? 1 : 0.45)
+            }
+            // Подсказка — у невидимой точки на конце столбца, после всех столбцов: рисуется поверх них.
+            if let hoveredIndex {
+                let bar = bars[hoveredIndex]
+                PointMark(
+                    x: .value(L.Analytics.day, bar.day.date(), unit: daily ? .day : .month),
+                    y: .value(L.Analytics.amount, bar.value)
+                )
+                .symbolSize(1)
+                .foregroundStyle(.clear)
+                .annotation(position: tooltipPosition(bar.value, in: domain),
+                            alignment: edgeAlignment(hoveredIndex, of: bars.count), spacing: 4) {
+                    tooltip(title: periodTitle(bar.day, daily: daily), amount: bar.value,
+                            color: Money.color(bar.value, scale: scale),
+                            detail: "\(L.Analytics.revenue): \(Money.eurCents(bar.revenue)) · \(L.Analytics.cups): \(Money.integer(bar.cups))")
+                }
+            }
         }
+        .chartYScale(domain: domain)
         .chartXScale(domain: xDomain(report))
         .chartYAxis { moneyAxis }
+        .chartOverlay { proxy in
+            hoverLayer(proxy, selection: $hoverBar, other: $hoverCumulative) { location in
+                guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
+                let key = DayKey(date)
+                return bars.first { daily ? $0.day == key : $0.day.monthKey == key.monthKey }?.day
+            }
+        }
         .environment(\.locale, language.dateLocale)
         .frame(height: chartHeight)
     }
@@ -208,9 +245,13 @@ public struct AnalyticsView: View {
     private func cumulativeChart(_ report: AnalyticsReport) -> some View {
         let color = Money.color(report.cumulative.last?.value ?? 0, scale: monthScale.scaled(by: report.monthsFactor))
         let unit: Calendar.Component = report.granularity == .day ? .day : .month
+        let points = report.cumulative
+        let hoveredIndex = points.firstIndex { $0.day == hoverCumulative }
+        let domain = AmountAxis.domain(for: points.map(\.value))
         return Chart {
             RuleMark(y: .value(L.Analytics.amount, 0))
-                .foregroundStyle(.secondary.opacity(0.5))
+                // Именно Color.secondary: иерархический .secondary внутри графика берёт цвет графика (синий).
+                .foregroundStyle(Color.secondary.opacity(0.5))
             ForEach(report.cumulative) { point in
                 LineMark(
                     x: .value(L.Analytics.day, point.day.date(), unit: unit),
@@ -227,53 +268,172 @@ public struct AnalyticsView: View {
                     .foregroundStyle(Money.color(point.value, scale: monthScale.scaled(by: report.monthsFactor)))
                 }
             }
+            // После линии, чтобы она не проходила поверх подсказки.
+            if let hoveredIndex {
+                let point = points[hoveredIndex]
+                RuleMark(x: .value(L.Analytics.day, point.day.date(), unit: unit))
+                    .foregroundStyle(Color.secondary.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                PointMark(
+                    x: .value(L.Analytics.day, point.day.date(), unit: unit),
+                    y: .value(L.Analytics.amount, point.value)
+                )
+                .symbolSize(70)
+                .foregroundStyle(Money.color(point.value, scale: monthScale.scaled(by: report.monthsFactor)))
+                .annotation(position: tooltipPosition(point.value, in: domain),
+                            alignment: edgeAlignment(hoveredIndex, of: points.count), spacing: 6) {
+                    tooltip(title: periodTitle(point.day, daily: report.granularity == .day), amount: point.value,
+                            color: Money.color(point.value, scale: monthScale.scaled(by: report.monthsFactor)), detail: nil)
+                }
+            }
         }
+        .chartYScale(domain: domain)
         .chartXScale(domain: xDomain(report))
         .chartYAxis { moneyAxis }
+        .chartOverlay { proxy in
+            hoverLayer(proxy, selection: $hoverCumulative, other: $hoverBar) { location in
+                guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
+                return points.min { abs($0.day.date().timeIntervalSince(date)) < abs($1.day.date().timeIntervalSince(date)) }?.day
+            }
+        }
         .environment(\.locale, language.dateLocale)
         .frame(height: chartHeight)
     }
 
-    /// Столбцы по точкам и таблица под ними: суммы подписаны в таблице, а не у столбцов —
-    /// на узком экране iPhone подписи у столбцов вылезают за край.
-    private func pointsChart(_ report: AnalyticsReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Chart(report.points) { point in
-                BarMark(
-                    x: .value(L.Analytics.amount, point.profit),
-                    y: .value(L.Analytics.point, point.name)
-                )
-                .foregroundStyle(Money.color(point.profit, scale: point.scale))
-            }
-            .chartXAxis {
-                AxisMarks { value in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let amount = value.as(Double.self) { Text(Money.eur(amount)) }
-                    }
-                }
-            }
-            .frame(height: CGFloat(report.points.count) * 26 + 24)
-
-            Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 3) {
+    /// По точкам: название, столбец от общего нуля, выручка и ваша прибыль. Широко (Mac) — одной строкой,
+    /// на iPhone столбец под названием и суммами.
+    @ViewBuilder
+    private func pointsBreakdown(_ report: AnalyticsReport) -> some View {
+        let profits = report.points.map(\.profit)
+        if wide {
+            Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 8) {
                 GridRow {
                     Text(L.Analytics.point).gridColumnAlignment(.leading)
-                    Text(L.Analytics.profit)
+                    Color.clear.frame(height: 1)
                     Text(L.Analytics.revenue)
+                    Text(L.Analytics.profit)
                 }
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 ForEach(report.points) { point in
+                    let color = Money.color(point.profit, scale: point.scale)
                     GridRow {
                         Text(point.name).lineLimit(1)
-                        Text(Money.signedEurCents(point.profit))
-                            .foregroundStyle(Money.color(point.profit, scale: point.scale))
-                            .fontWeight(.semibold)
-                        Text(Money.eur(point.revenue))
+                        DivergingBar(layout: DivergingBarLayout(value: point.profit, in: profits), color: color)
+                        Text(Money.eur(point.revenue)).foregroundStyle(.secondary)
+                        Text(Money.signedEurCents(point.profit)).fontWeight(.semibold).foregroundStyle(color)
                     }
                 }
             }
-            .font(.caption.monospacedDigit())
+            .font(.callout.monospacedDigit())
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(report.points) { point in
+                    let color = Money.color(point.profit, scale: point.scale)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(point.name).font(.subheadline).lineLimit(1)
+                                Text("\(L.Analytics.revenue): \(Money.eur(point.revenue))")
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Text(Money.signedEurCents(point.profit))
+                                .font(.callout.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(color)
+                                .fixedSize()
+                        }
+                        DivergingBar(layout: DivergingBarLayout(value: point.profit, in: profits), color: color)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
+    }
+
+    // MARK: - Подсказка
+
+    /// Прозрачный слой над графиком: `find` — что под точкой (в координатах области графика).
+    /// Мышь — наведением; на iPhone — нажатием (повторное убирает). Только нажатие, без перетаскивания:
+    /// прокрутку экрана не перехватывает. `other` — выбор на соседнем графике: подсказка на экране одна.
+    private func hoverLayer(_ proxy: ChartProxy, selection: Binding<DayKey?>, other: Binding<DayKey?>,
+                            find: @escaping (CGPoint) -> DayKey?) -> some View {
+        GeometryReader { geometry in
+            let locate = { (location: CGPoint) -> DayKey? in
+                let origin = plotOrigin(proxy, geometry)
+                return find(CGPoint(x: location.x - origin.x, y: location.y - origin.y))
+            }
+            Rectangle()
+                .fill(.clear)
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let location):
+                        selection.wrappedValue = locate(location)
+                        other.wrappedValue = nil
+                    case .ended: selection.wrappedValue = nil
+                    }
+                }
+            #if os(iOS)
+                .onTapGesture(coordinateSpace: .local) { location in
+                    let found = locate(location)
+                    selection.wrappedValue = found == selection.wrappedValue ? nil : found
+                    other.wrappedValue = nil
+                }
+            #endif
+        }
+    }
+
+    private func plotOrigin(_ proxy: ChartProxy, _ geometry: GeometryProxy) -> CGPoint {
+        if #available(macOS 14, iOS 17, *) {
+            return proxy.plotFrame.map { geometry[$0].origin } ?? .zero
+        } else {
+            return geometry[proxy.plotAreaFrame].origin
+        }
+    }
+
+    /// Подсказка всегда внутри графика: у верхней половины — под точкой, у нижней — над ней.
+    private func tooltipPosition(_ value: Double, in domain: ClosedRange<Double>) -> AnnotationPosition {
+        value > (domain.lowerBound + domain.upperBound) / 2 ? .bottom : .top
+    }
+
+    /// У краёв графика подсказка прижимается внутрь, чтобы не вылезать за окно.
+    private func edgeAlignment(_ index: Int, of count: Int) -> Alignment {
+        guard count > 2 else { return .center }
+        let position = Double(index) / Double(count - 1)
+        if position < 0.2 { return .leading }
+        if position > 0.8 { return .trailing }
+        return .center
+    }
+
+    /// День «15 дек. 2026 г.» или месяц «Ноябрь 2026» — на языке интерфейса.
+    private func periodTitle(_ day: DayKey, daily: Bool) -> String {
+        guard daily else { return ProfitTitle.month(of: day.date(), language: language) }
+        let formatter = DateFormatter()
+        formatter.locale = language.dateLocale
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: day.date())
+    }
+
+    private func tooltip(title: String?, amount: Double, color: Color, detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let title {
+                Text(title).font(.caption2).foregroundStyle(.secondary)
+            }
+            Text(Money.signedEurCents(amount))
+                .font(.callout.weight(.semibold).monospacedDigit())
+                .foregroundStyle(color)
+            if let detail {
+                Text(detail).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .fixedSize()
+        .padding(.horizontal, 7)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.background))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.secondary.opacity(0.25)))
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
     }
 
     /// Ось дат: от начала первого до конца последнего дня (месяца) периода — столбцы не обрезаются по краям.

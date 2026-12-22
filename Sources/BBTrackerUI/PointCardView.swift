@@ -25,11 +25,11 @@ public struct PointCardView: View {
             if let s = snapshot {
                 ThresholdBar(revenue: s.estimate.revenue, threshold: s.estimate.threshold, height: 4,
                              forecastRevenue: forecast?.revenue)
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text("\(Money.eur(s.estimate.revenue)) / \(Money.eur(s.estimate.threshold))")
                         .fixedSize()
                         .layoutPriority(1)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 0)
                     todayLine(s)
                     machinesBadge(s.machines)
                 }
@@ -65,10 +65,17 @@ public struct PointCardView: View {
                     .help(L.yourShareHelp(Money.percent(point.sharePercent)))
                     .fixedSize()
                 if let forecast {
-                    (Text("→ ").foregroundColor(.secondary)
-                        + Text(L.approximately(Money.signedEur(forecast.share)))
-                            .foregroundColor(Money.color(forecast.share, scale: .point(point)))
-                            .fontWeight(.semibold))
+                    // Прогноз в минусе выделен значком и жирным: сам минус в середине месяца — норма.
+                    let loss = forecast.outlook != .profit
+                    HStack(spacing: 3) {
+                        if loss {
+                            ForecastLossIcon(outlook: forecast.outlook)
+                        } else {
+                            Text("→").foregroundColor(.secondary)
+                        }
+                        Text(L.approximately(Money.signedEur(forecast.share))).fontWeight(loss ? .bold : .regular)
+                    }
+                        .foregroundStyle(Money.color(forecast.share, scale: .point(point)))
                         .font(.caption.monospacedDigit())
                         .lineLimit(1)
                         .fixedSize()
@@ -78,14 +85,14 @@ public struct PointCardView: View {
         }
     }
 
-    /// «сегодня +16,97 € · 303 € · 116 ☕»: прирост вашей прибыли за сегодня (цвет — по дневной шкале точки),
+    /// «сегодня +16,97 € · 303,33 € · 116 ☕»: прирост вашей прибыли за сегодня (цвет — по дневной шкале точки),
     /// выручка и чашки за сегодня. Узко (iPhone) — без чашек, совсем узко — только прирост.
     private func todayLine(_ s: PointSnapshot) -> some View {
         let gain = s.todayGain?.share ?? 0
         let head = Text("\(L.todayWord) ")
             + Text(Money.signedEurCents(gain))
                 .foregroundColor(Money.color(gain, scale: MoneyScale.point(point).scaled(by: MoneyScale.dayFactor)))
-        let revenue = Text(" · \(Money.eur(s.today?.revenue ?? 0))")
+        let revenue = Text(" · \(Money.eurCents(s.today?.revenue ?? 0))")
         let cups = Text(" · \(Money.integer(s.today?.cups ?? 0)) \(Image(systemName: "cup.and.saucer.fill"))")
         return ViewThatFits(in: .horizontal) {
             (head + revenue + cups).fixedSize()
@@ -95,14 +102,27 @@ public struct PointCardView: View {
         .help(L.todayGainHelp)
     }
 
-    /// Молчащие автоматы — только если есть.
+    /// Молчащие автоматы — только если есть: оранжевые — 1–24 ч, красные — больше суток.
     @ViewBuilder
     private func machinesBadge(_ m: MachineStatus) -> some View {
         let silent = m.silent1to24 + m.silentOver24
         if silent > 0 {
-            Label("\(silent)", systemImage: "wifi.slash")
-                .foregroundStyle(m.silentOver24 > 0 ? .red : .orange)
-                .help(L.silentHelp(m.silent1to24, m.silentOver24))
+            HStack(spacing: 4) {
+                if m.silent1to24 > 0 { silentCount(m.silent1to24, "wifi.exclamationmark", .orange) }
+                if m.silentOver24 > 0 { silentCount(m.silentOver24, "wifi.slash", .red) }
+            }
+            .fixedSize()
+            .help(L.silentHelp(m.silent1to24, m.silentOver24))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L.silentHelp(m.silent1to24, m.silentOver24))
         }
+    }
+
+    private func silentCount(_ count: Int, _ icon: String, _ color: Color) -> some View {
+        HStack(spacing: 1) {
+            Image(systemName: icon)
+            Text(Money.integer(count))
+        }
+        .foregroundStyle(color)
     }
 }

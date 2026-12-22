@@ -24,6 +24,10 @@ extension L {
     // MARK: - Итог и точки
 
     public static var allPointsNow: String { tr(en: "all points, as of now", ru: "по всем точкам, на сейчас") }
+    public static var allPoints: String { tr(en: "all points", ru: "по всем точкам") }
+    public static func allPointsUpdated(_ time: String) -> String {
+        tr(en: "all points, updated \(time)", ru: "по всем точкам, обновлено \(time)")
+    }
     public static var noPointsYet: String { tr(en: "No points yet.", ru: "Точек пока нет.") }
     public static var addPoint: String { tr(en: "Add point", ru: "Добавить точку") }
     public static var addPointEllipsis: String { tr(en: "Add point…", ru: "Добавить точку…") }
@@ -89,6 +93,8 @@ extension L {
     public static var todayWord: String { tr(en: "today", ru: "сегодня") }
     /// «прогноз» перед суммой прогноза на конец месяца.
     public static var forecastWord: String { tr(en: "forecast", ru: "прогноз") }
+    /// «Прогноз» — подпись над суммой в итоге окна и главного экрана.
+    public static var forecastTitle: String { tr(en: "Forecast", ru: "Прогноз") }
     /// «прогноз на месяц» — подпись в виджете.
     public static var forecastForMonth: String { tr(en: "forecast for the month", ru: "прогноз на месяц") }
     /// Диапазон прогноза: «от +640 до +900 €».
@@ -107,9 +113,6 @@ extension L {
         tr(en: "How much your profit grew today: today's revenue × coefficient × your %",
            ru: "Насколько сегодня выросла ваша прибыль: выручка за сегодня × коэффициент × ваш %")
     }
-    public static func todayGainLine(_ gain: String, _ revenue: String, _ coefficient: String, _ percent: String) -> String {
-        tr(en: "today \(gain) = \(revenue) × \(coefficient) × \(percent)", ru: "сегодня \(gain) = \(revenue) × \(coefficient) × \(percent)")
-    }
     public static func todayGainTotal(_ gain: String) -> String { tr(en: "today \(gain)", ru: "сегодня \(gain)") }
     public static func yourShareHelp(_ percent: String) -> String {
         tr(en: "Your \(percent) of the point's profit for the month", ru: "Ваши \(percent) от прибыли точки за месяц")
@@ -124,12 +127,12 @@ extension L {
         tr(en: "\(amount) above threshold", ru: "порог пройден на \(amount)")
     }
     public static func toThreshold(_ amount: String) -> String { tr(en: "\(amount) to threshold", ru: "до порога \(amount)") }
-    public static func pointProfitLine(_ profit: String, _ percent: String, _ share: String) -> String {
-        tr(en: "point profit \(profit) × \(percent) = \(share)", ru: "прибыль точки \(profit) × \(percent) = \(share)")
-    }
-    public static func lastMonthByFormula(_ amount: String) -> String {
-        tr(en: "last month by the formula: \(amount)", ru: "прошлый месяц по формуле: \(amount)")
-    }
+    // Строки расчёта на карточке точки: слева подпись и из чего сложилось, справа — сумма.
+    /// Для VoiceOver: значок у прогноза в минусе.
+    public static var forecastLoss: String { tr(en: "the month is expected to end below zero", ru: "месяц, скорее всего, закончится в минусе") }
+    public static var pointProfitRow: String { tr(en: "Whole point's profit", ru: "Прибыль всей точки") }
+    public static var forecastRow: String { tr(en: "Month forecast", ru: "Прогноз на месяц") }
+    public static var lastMonthRow: String { tr(en: "Last month by the formula", ru: "Прошлый месяц по формуле") }
     public static var compareWithPayout: String {
         tr(en: "Compare with the actual payout for last month", ru: "Сравните с фактической выплатой за прошлый месяц")
     }
@@ -166,7 +169,7 @@ extension L {
         public static var profit: String { tr(en: "Your profit", ru: "Ваша прибыль") }
         public static var revenue: String { tr(en: "Revenue", ru: "Выручка") }
         public static var cups: String { tr(en: "Cups", ru: "Чашек") }
-        public static var averageGain: String { tr(en: "Avg. per day", ru: "В среднем за день") }
+        public static var averageGain: String { tr(en: "Avg. daily gain", ru: "Средний прирост в день") }
         public static var dailyGain: String { tr(en: "Daily gain", ru: "Прирост по дням") }
         public static var monthlyProfit: String { tr(en: "Profit by month", ru: "Прибыль по месяцам") }
         public static var cumulative: String { tr(en: "Accumulated profit", ru: "Накопленная прибыль") }

@@ -185,3 +185,99 @@ public struct TodayGainLabel: View {
         }
     }
 }
+
+/// Подпись над суммой и мелкое пояснение под ней.
+struct StatBlock: View {
+    let title: String
+    let value: String
+    let color: Color
+    var detail: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(color)
+            if let detail {
+                Text(detail).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Сегодня» и «Прогноз» рядом: итог в окне Mac и на главном экране iPhone.
+public struct SummaryStats: View {
+    let todayGain: Double?
+    let forecast: ProfitForecast?
+    let scale: MoneyScale
+    /// Перерисовать при смене языка (тексты — из `L`).
+    @Environment(\.appLanguage) private var language
+
+    public init(todayGain: Double?, forecast: ProfitForecast?, scale: MoneyScale) {
+        self.todayGain = todayGain
+        self.forecast = forecast
+        self.scale = scale
+    }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: 24) {
+            if let todayGain {
+                StatBlock(title: SalesPeriod.today.title, value: Money.signedEurCents(todayGain),
+                          color: Money.color(todayGain, scale: scale.scaled(by: MoneyScale.dayFactor)))
+                    .help(L.todayGainHelp)
+                    .accessibilityIdentifier("todayGain")
+            }
+            if let forecast {
+                StatBlock(title: L.forecastTitle, value: L.approximately(Money.signedEur(forecast.share)),
+                          color: Money.color(forecast.share, scale: scale),
+                          detail: L.forecastRange(Money.signedEur(forecast.low), Money.signedEur(forecast.high)))
+                    .help(L.forecastHelp)
+                    .accessibilityIdentifier("forecast")
+            }
+        }
+    }
+}
+
+/// Столбец от общего нуля: минус влево, плюс вправо (`DivergingBarLayout`).
+struct DivergingBar: View {
+    let layout: DivergingBarLayout
+    let color: Color
+    var height: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 2.5).fill(Color.secondary.opacity(0.12))
+                RoundedRectangle(cornerRadius: 2.5)
+                    .fill(color)
+                    .frame(width: layout.length > 0 ? max(width * layout.length, 2) : 0)
+                    .offset(x: min(width * layout.start, width - 2))
+                Rectangle()
+                    .fill(Color.secondary.opacity(0.6))
+                    .frame(width: 1, height: height + 4)
+                    .offset(x: min(width * layout.zero, width - 1))
+            }
+            .frame(height: height)
+        }
+        .frame(height: height)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Значок у прогноза в минусе: контурный — прогноз в минусе, но диапазон заходит в плюс; залитый — в минусе весь диапазон.
+/// Не треугольник: треугольником отмечена ошибка обновления.
+struct ForecastLossIcon: View {
+    let outlook: ProfitForecast.Outlook
+    /// Перерисовать при смене языка (подпись для VoiceOver — из `L`).
+    @Environment(\.appLanguage) private var language
+
+    var body: some View {
+        if outlook != .profit {
+            Image(systemName: outlook == .loss ? "arrow.down.right.circle.fill" : "arrow.down.right.circle")
+                .accessibilityLabel(L.forecastLoss)
+        }
+    }
+}

@@ -15,9 +15,5 @@ extension L {
         tr(en: "How to calculate the threshold and coefficient", ru: "Как посчитать порог и коэффициент")
     }
     static var checkAndSave: String { tr(en: "Check and save", ru: "Проверить и сохранить") }
-    static func allPointsUpdated(_ time: String) -> String {
-        tr(en: "all points, updated \(time)", ru: "по всем точкам, обновлено \(time)")
-    }
-    static var allPoints: String { tr(en: "all points", ru: "по всем точкам") }
     static var pointDeleted: String { tr(en: "Point deleted", ru: "Точка удалена") }
 }

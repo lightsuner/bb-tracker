@@ -132,10 +132,12 @@ struct ForecastTests {
     @Test("праздник в прогнозе: 10% обычного дня, а с историей — доля по прошедшим праздникам")
     func holidayForecast() throws {
         let model = ForecastModel(weekdayRevenue: [100, 200, 300, 400, 500, 600, 700], daySpread: 0, sampleCount: 56)
-        // 24 (чт, 500 €), 25 (пт, 600 €) и 26 (сб, 700 €) декабря — праздники: ждём 10%, на 0,9 × 1 800 € меньше.
+        // Каникулы с 21 декабря: 18–20 — обычные (600 + 700 + 100), 21–23 (пн–ср, 900 €) — 35%,
+        // 24–26 (чт–сб, 1 800 €) — праздники, 10%, 27–31 (вс–чт, 1 500 €) — 17,5%.
         let forecast = try #require(Forecast.point(model: model, monthRevenue: 6_000, todayRevenue: 200, lastMonthRevenue: nil,
                                                    params: params, holidays: .slovakia, now: evening(2026, 12, 17), calendar: utc))
-        #expect(abs(forecast.revenue - (11_900 - 0.9 * 1_800)) < 0.001)
+        let breakDays: Double = 0.35 * 900 + 0.1 * 1_800 + 0.175 * 1_500
+        #expect(near(forecast.revenue, 6_000 + 300 + 1_400 + breakDays, 0.001))
 
         // История за год: праздники продают 20% обычного дня — модель это выучивает, а средние дней недели праздники не портят.
         let today = DayKey(year: 2026, month: 12, day: 17)
@@ -151,14 +153,68 @@ struct ForecastTests {
         #expect(ForecastModel.make(days: days, today: today, calendar: utc)?.holidayFactor == nil)
     }
 
+    @Test("праздник в выходной долю праздника не меняет")
+    func weekendHoliday() throws {
+        // 1 ноября 2026 (праздник в Словакии) — воскресенье: выручка обычная для воскресенья.
+        let today = DayKey(year: 2026, month: 12, day: 17)
+        let days = weekdayDays(from: DayKey(year: 2026, month: 10, day: 20), to: today.adding(days: -1, calendar: utc))
+        let model = try #require(ForecastModel.make(days: days, today: today, holidays: .slovakia, calendar: utc))
+        #expect(model.holidayFactor == nil)
+    }
+
     @Test("праздник без истории: средний день считается без праздников")
     func holidayFallback() throws {
-        // 2 января 2027, Словакия: средний день декабря 2026 — 9 300 € на 31 день, из них 24–26 декабря — по 10%.
-        let average = 9_300 / (31 - 3 * 0.9)
+        // 2 января 2027, Словакия: в декабре 2026 — 20 обычных дней, 21–23 — по 35%, 24–26 — по 10%, 27–31 — по 17,5%.
+        let usualDays: Double = 20 + 1.05 + 0.3 + 0.875
+        let average: Double = 9_300 / usualDays
         let forecast = try #require(Forecast.point(model: nil, monthRevenue: 100, todayRevenue: 100, lastMonthRevenue: 9_300,
                                                    params: params, holidays: .slovakia, now: evening(2027, 1, 2), calendar: utc))
         // Сегодня (2-е) — обычный день, дальше 29 дней, из них 6 января — праздник.
-        #expect(abs(forecast.revenue - (100 + (average - 100) + average * (29 - 0.9))) < 0.001)
+        let left: Double = 29 - 0.9
+        #expect(near(forecast.revenue, average + average * left, 0.001))
+    }
+
+    @Test("рождественские каникулы: с понедельника недели Рождества по 1 января")
+    func winterBreak() {
+        func isBreak(_ y: Int, _ m: Int, _ d: Int) -> Bool { HolidayCountry.isWinterBreak(DayKey(year: y, month: m, day: d), calendar: utc) }
+        #expect(!isBreak(2026, 12, 20) && isBreak(2026, 12, 21) && isBreak(2026, 12, 31) && isBreak(2027, 1, 1) && !isBreak(2027, 1, 2))
+        #expect(!isBreak(2025, 12, 21) && isBreak(2025, 12, 22))   // 24 декабря 2025 — среда
+        #expect(!isBreak(2028, 12, 17) && isBreak(2028, 12, 18))   // 2028 — воскресенье
+        #expect(!isBreak(2026, 11, 30) && !isBreak(2026, 7, 24))
+    }
+
+    @Test("темп: точки стали продавать вдвое меньше — прогноз снижается, каникулы от темпа не зависят")
+    func pace() throws {
+        let today = DayKey(year: 2026, month: 12, day: 17)
+        var days = weekdayDays(from: DayKey(year: 2026, month: 10, day: 1), to: today.adding(days: -1, calendar: utc))
+        let steady = try #require(ForecastModel.make(days: days, today: today, holidays: .slovakia, calendar: utc))
+        #expect(abs((steady.pace ?? 0) - 1) < 1e-9)
+        for offset in 1...10 {
+            let day = today.adding(days: -offset, calendar: utc)
+            days[day]?.revenue /= 2
+        }
+        let slow = try #require(ForecastModel.make(days: days, today: today, holidays: .slovakia, calendar: utc))
+        let pace = try #require(slow.pace)
+        #expect(pace > 0.5 && pace < 0.75)
+        let friday = DayKey(year: 2026, month: 12, day: 18), monday = DayKey(year: 2026, month: 12, day: 21)
+        let onFriday = slow.expectedRevenue(on: friday, holidays: .slovakia, calendar: utc)
+        let onMonday = slow.expectedRevenue(on: monday, holidays: .slovakia, calendar: utc)
+        #expect(near(onFriday, slow.weekdayRevenue[5] * pace, 1e-9))
+        #expect(near(onMonday, slow.weekdayRevenue[1] * 0.35, 1e-9))
+    }
+
+    @Test("каникулы: свои дни поправляют ожидаемую долю, средние дней недели не портят")
+    func learnedBreak() throws {
+        let today = DayKey(year: 2026, month: 12, day: 23)
+        var days = weekdayDays(from: DayKey(year: 2026, month: 10, day: 1), to: today.adding(days: -1, calendar: utc))
+        // 21 и 22 декабря — 70% обычного дня, вдвое лучше ожидаемых 35%.
+        for day in [21, 22] { days[DayKey(year: 2026, month: 12, day: day)]?.revenue *= 0.7 }
+        let model = try #require(ForecastModel.make(days: days, today: today, holidays: .slovakia, calendar: utc))
+        #expect(model.weekdayRevenue == [100, 200, 300, 400, 500, 600, 700])
+        // Два дня по 2 и два «ожидаемых» по 1: (2 + 2 + 1 + 1) / 4.
+        #expect(near(model.breakScale ?? 0, 1.5, 1e-9))
+        // Без страны — обычные дни.
+        #expect(ForecastModel.make(days: days, today: today, calendar: utc)?.breakScale == nil)
     }
 
     @Test("итог: прибыль складывается, разбросы — как независимые")
@@ -237,5 +293,20 @@ struct ForecastTests {
         #expect(try JSONDecoder().decode(SharedSummary.self, from: JSONSerialization.data(withJSONObject: json)) == summary)
         json.removeValue(forKey: "totalForecast")
         #expect(try JSONDecoder().decode(SharedSummary.self, from: JSONSerialization.data(withJSONObject: json)).totalForecast == nil)
+    }
+}
+
+@Suite("Исход месяца по прогнозу")
+struct ForecastOutlookTests {
+    @Test("Плюс, вероятный минус, точный минус", arguments: [
+        (100.0, 30.0, ProfitForecast.Outlook.profit),
+        (0, 30, .profit),
+        (10, 100, .profit),          // диапазон заходит в минус, но сам прогноз в плюсе
+        (-10, 100, .likelyLoss),
+        (-132, 9, .loss),
+        (-5, 0, .loss),
+    ])
+    func outlook(share: Double, spread: Double, expected: ProfitForecast.Outlook) {
+        #expect(ProfitForecast(revenue: 1_000, share: share, shareSpread: spread).outlook == expected)
     }
 }

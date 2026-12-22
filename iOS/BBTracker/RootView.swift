@@ -64,12 +64,7 @@ struct RootView: View {
                 .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(Money.color(dashboard.totalShare ?? 0, scale: dashboard.totalScale))
                 .accessibilityIdentifier("totalShare")
-            TodayGainLabel(gain: dashboard.totalTodayGain, scale: dashboard.totalScale)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            ForecastLabel(forecast: dashboard.totalForecast, scale: dashboard.totalScale, alignment: .leading)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            SummaryStats(todayGain: dashboard.totalTodayGain, forecast: dashboard.totalForecast, scale: dashboard.totalScale)
             HStack(spacing: 6) {
                 if dashboard.isRefreshing {
                     Text(L.refreshing)
@@ -125,7 +120,8 @@ struct PointScreen: View {
                     state: dashboard.states[point.id],
                     snapshot: dashboard.lastSnapshots[point.id],
                     auth: dashboard.authStatus(for: point),
-                    forecast: dashboard.forecast(for: point)
+                    forecast: dashboard.forecast(for: point),
+                    large: true
                 )
                 .padding(16)
                 .navigationTitle(point.name)
