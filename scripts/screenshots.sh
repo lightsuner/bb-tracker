@@ -23,7 +23,7 @@ for LANG_CODE in en ru; do
     [ "${SKIP_MAC:-}" = 1 ] && break
     # Панель меню: ImageRenderer не рисует кнопки, поэтому нижняя строка с кнопками обрезается.
     BBTRACKER_LANGUAGE=$LANG_CODE BBTRACKER_SNAPSHOT="$TMP/menu.png" "$BIN"
-    swift "$TOOLS" crop "$TMP/menu.png" "$OUT/menu-$LANG_CODE.png" 576
+    swift "$TOOLS" crop "$TMP/menu.png" "$OUT/menu-$LANG_CODE.png" 626
 
     for THEME in light dark; do
         if [ "$THEME" = light ]; then APPEARANCE=(-NSRequiresAquaSystemAppearance YES); else APPEARANCE=(-AppleInterfaceStyle Dark); fi
@@ -34,9 +34,9 @@ for LANG_CODE in en ru; do
         screencapture -o -x -l "$WID" "$TMP/window.png"
         kill "$PID"
         wait "$PID" 2>/dev/null || true
-        swift "$TOOLS" crop "$TMP/window.png" "$OUT/window-$LANG_CODE-$THEME.png" 790
+        swift "$TOOLS" crop "$TMP/window.png" "$OUT/window-$LANG_CODE-$THEME.png" 808
 
-        # Окно аналитики: до таблицы по точкам.
+        # Окно аналитики: до пояснения под строками по точкам.
         BBTRACKER_LANGUAGE=$LANG_CODE BBTRACKER_OPEN_WINDOW=analytics "$BIN" "${APPEARANCE[@]}" >/dev/null 2>&1 &
         PID=$!
         sleep 4
@@ -44,7 +44,7 @@ for LANG_CODE in en ru; do
         screencapture -o -x -l "$WID" "$TMP/analytics.png"
         kill "$PID"
         wait "$PID" 2>/dev/null || true
-        swift "$TOOLS" crop "$TMP/analytics.png" "$OUT/analytics-$LANG_CODE-$THEME.png" 1560
+        swift "$TOOLS" crop "$TMP/analytics.png" "$OUT/analytics-$LANG_CODE-$THEME.png" 1590
     done
 done
 
@@ -68,7 +68,7 @@ if [ "${SKIP_IPHONE:-}" != 1 ]; then
                 xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
             sleep "${PHONE_WAIT:-8}"
             xcrun simctl io "$SIM" screenshot --type=png "$TMP/phone.png" 2>/dev/null
-            swift "$TOOLS" crop "$TMP/phone.png" "$OUT/iphone-$LANG_CODE-$THEME.png" 1412
+            swift "$TOOLS" crop "$TMP/phone.png" "$OUT/iphone-$LANG_CODE-$THEME.png" 1536
 
             # Виджеты (маленький и средний) на фоне домашнего экрана: тестовый экран WidgetGalleryView.
             xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
@@ -76,7 +76,7 @@ if [ "${SKIP_IPHONE:-}" != 1 ]; then
                 SIMCTL_CHILD_BBTRACKER_SNAPSHOT_VIEW=widgets xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
             sleep "${PHONE_WAIT:-8}"
             xcrun simctl io "$SIM" screenshot --type=png "$TMP/widgets.png" 2>/dev/null
-            swift "$TOOLS" crop "$TMP/widgets.png" "$OUT/iphone-widgets-$LANG_CODE-$THEME.png" 1412
+            swift "$TOOLS" crop "$TMP/widgets.png" "$OUT/iphone-widgets-$LANG_CODE-$THEME.png" 1536
 
             # Аналитика за год.
             xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
@@ -85,7 +85,7 @@ if [ "${SKIP_IPHONE:-}" != 1 ]; then
                 xcrun simctl launch "$SIM" "$BUNDLE_ID" >/dev/null
             sleep "${PHONE_WAIT:-8}"
             xcrun simctl io "$SIM" screenshot --type=png "$TMP/phone-analytics.png" 2>/dev/null
-            swift "$TOOLS" crop "$TMP/phone-analytics.png" "$OUT/iphone-analytics-$LANG_CODE-$THEME.png" 1412
+            swift "$TOOLS" crop "$TMP/phone-analytics.png" "$OUT/iphone-analytics-$LANG_CODE-$THEME.png" 1536
         done
     done
     xcrun simctl terminate "$SIM" "$BUNDLE_ID" 2>/dev/null || true
