@@ -19,7 +19,7 @@ public struct AnalyticsView: View {
     @State private var selectedPoint: UUID?
     /// Перерисовать при смене языка (тексты — из `L`).
     @Environment(\.appLanguage) private var language
-    /// Под мышкой (Mac) или выбранные нажатием (iPhone): столбец и точка накопленной прибыли — подсказка с суммой.
+    /// Под мышкой (Mac), под пальцем или закреплённые нажатием (iPhone): столбец и точка накопленной прибыли — подсказка с суммой.
     @State private var hoverBar: DayKey?
     @State private var hoverCumulative: DayKey?
 
@@ -232,10 +232,11 @@ public struct AnalyticsView: View {
         .chartXScale(domain: xDomain(report))
         .chartYAxis { moneyAxis }
         .chartOverlay { proxy in
-            hoverLayer(proxy, selection: $hoverBar, other: $hoverCumulative) { location in
-                guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
-                let key = DayKey(date)
-                return bars.first { daily ? $0.day == key : $0.day.monthKey == key.monthKey }?.day
+            hoverLayer(proxy, selection: $hoverBar, other: $hoverCumulative) { x, snap in
+                guard let date = proxy.value(atX: x, as: Date.self) else { return nil }
+                let days = bars.map(\.day)
+                return snap ? Analytics.nearest(to: date, in: days, granularity: report.granularity)
+                    : Analytics.period(at: date, in: days, granularity: report.granularity)
             }
         }
         .environment(\.locale, language.dateLocale)
@@ -291,9 +292,9 @@ public struct AnalyticsView: View {
         .chartXScale(domain: xDomain(report))
         .chartYAxis { moneyAxis }
         .chartOverlay { proxy in
-            hoverLayer(proxy, selection: $hoverCumulative, other: $hoverBar) { location in
-                guard let date = proxy.value(atX: location.x, as: Date.self) else { return nil }
-                return points.min { abs($0.day.date().timeIntervalSince(date)) < abs($1.day.date().timeIntervalSince(date)) }?.day
+            hoverLayer(proxy, selection: $hoverCumulative, other: $hoverBar) { x, _ in
+                guard let date = proxy.value(atX: x, as: Date.self) else { return nil }
+                return Analytics.nearest(to: date, in: points.map(\.day), granularity: report.granularity)
             }
         }
         .environment(\.locale, language.dateLocale)
@@ -353,42 +354,49 @@ public struct AnalyticsView: View {
 
     // MARK: - Подсказка
 
-    /// Прозрачный слой над графиком: `find` — что под точкой (в координатах области графика).
-    /// Мышь — наведением; на iPhone — нажатием (повторное убирает). Только нажатие, без перетаскивания:
-    /// прокрутку экрана не перехватывает. `other` — выбор на соседнем графике: подсказка на экране одна.
+    /// Прозрачный слой над графиком. `find(x, snap)` — что под этим местом (x — от начала области графика);
+    /// `snap` — если под ним пусто, взять ближайшее. Мышь (Mac) — наведением, палец (iPhone) — ведением по графику
+    /// или нажатием, см. `ChartScrubber`. `other` — выбор на соседнем графике: подсказка на экране одна.
     private func hoverLayer(_ proxy: ChartProxy, selection: Binding<DayKey?>, other: Binding<DayKey?>,
-                            find: @escaping (CGPoint) -> DayKey?) -> some View {
+                            find: @escaping (_ x: CGFloat, _ snap: Bool) -> DayKey?) -> some View {
         GeometryReader { geometry in
-            let locate = { (location: CGPoint) -> DayKey? in
-                let origin = plotOrigin(proxy, geometry)
-                return find(CGPoint(x: location.x - origin.x, y: location.y - origin.y))
+            let plot = plotFrame(proxy, geometry)
+            let select = { (day: DayKey?) in
+                // Только при смене: ведение присылает десятки событий в секунду, а вид пересчитывает отчёт.
+                if selection.wrappedValue != day { selection.wrappedValue = day }
+                if other.wrappedValue != nil { other.wrappedValue = nil }
             }
+            #if os(iOS)
+            // За краем графика (над подписями оси) остаётся крайний столбец.
+            let locate = { (location: CGPoint) in find(min(max(location.x - plot.minX, 0), plot.width), true) }
+            ChartScrubber { event in
+                switch event {
+                case .scrub(let location): select(locate(location))
+                case .scrubEnded: select(nil)
+                case .tap(let location):
+                    let found = locate(location)
+                    select(found == selection.wrappedValue ? nil : found)
+                }
+            }
+            #else
             Rectangle()
                 .fill(.clear)
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
                     switch phase {
-                    case .active(let location):
-                        selection.wrappedValue = locate(location)
-                        other.wrappedValue = nil
+                    case .active(let location): select(find(location.x - plot.minX, false))
                     case .ended: selection.wrappedValue = nil
                     }
-                }
-            #if os(iOS)
-                .onTapGesture(coordinateSpace: .local) { location in
-                    let found = locate(location)
-                    selection.wrappedValue = found == selection.wrappedValue ? nil : found
-                    other.wrappedValue = nil
                 }
             #endif
         }
     }
 
-    private func plotOrigin(_ proxy: ChartProxy, _ geometry: GeometryProxy) -> CGPoint {
+    private func plotFrame(_ proxy: ChartProxy, _ geometry: GeometryProxy) -> CGRect {
         if #available(macOS 14, iOS 17, *) {
-            return proxy.plotFrame.map { geometry[$0].origin } ?? .zero
+            return proxy.plotFrame.map { geometry[$0] } ?? .zero
         } else {
-            return geometry[proxy.plotAreaFrame].origin
+            return geometry[proxy.plotAreaFrame]
         }
     }
 

@@ -112,6 +112,27 @@ public struct AnalyticsReport: Equatable, Sendable {
 }
 
 public enum Analytics {
+    /// Столбец или точка графика, в чей день (месяц) попадает `date`; `nil` — для него ничего нет.
+    public static func period(at date: Date, in days: [DayKey], granularity: AnalyticsGranularity,
+                              calendar: Calendar = .current) -> DayKey? {
+        let key = DayKey(date, calendar: calendar)
+        return days.first { granularity == .day ? $0 == key : $0.monthKey == key.monthKey }
+    }
+
+    /// То же, но в пустом месте (день без данных, край графика) — ближайший по середине дня (месяца):
+    /// когда по графику ведут пальцем, подсказка не пропадает.
+    public static func nearest(to date: Date, in days: [DayKey], granularity: AnalyticsGranularity,
+                               calendar: Calendar = .current) -> DayKey? {
+        if let exact = period(at: date, in: days, granularity: granularity, calendar: calendar) { return exact }
+        func distance(_ day: DayKey) -> TimeInterval {
+            let start = granularity == .day ? day : day.monthKey.firstDay
+            let end = granularity == .day ? day.adding(days: 1, calendar: calendar) : day.monthKey.next.firstDay
+            let middle = (start.date(calendar).timeIntervalSince1970 + end.date(calendar).timeIntervalSince1970) / 2
+            return abs(middle - date.timeIntervalSince1970)
+        }
+        return days.min { distance($0) < distance($1) }
+    }
+
     /// До скольких дней столбцы по дням; дальше — по месяцам.
     public static let maxDailyBars = 62
 
@@ -194,10 +215,19 @@ public enum Analytics {
             }
             total.profit = ProfitFormula.cents(total.profit)
             total.gain = ProfitFormula.cents(total.gain)
+            total.revenue = ProfitFormula.cents(total.revenue)
             totals.append(total)
         }
 
-        let round = { (bars: [AnalyticsReport.Bar]) in bars.map { var b = $0; b.value = ProfitFormula.cents(b.value); return b } }
+        // Готовые суммы — до центов: хвост сложения (`805,4999…` вместо `805,50`) менял бы целые евро на экране.
+        let round = { (bars: [AnalyticsReport.Bar]) in
+            bars.map {
+                var b = $0
+                b.value = ProfitFormula.cents(b.value)
+                b.revenue = ProfitFormula.cents(b.revenue)
+                return b
+            }
+        }
         let cumulativePoints: [AnalyticsReport.CumulativePoint]
         switch granularity {
         case .day:
@@ -216,7 +246,7 @@ public enum Analytics {
             points: totals,
             profit: ProfitFormula.cents(totals.reduce(0) { $0 + $1.profit }),
             gain: ProfitFormula.cents(totals.reduce(0) { $0 + $1.gain }),
-            revenue: totals.reduce(0) { $0 + $1.revenue },
+            revenue: ProfitFormula.cents(totals.reduce(0) { $0 + $1.revenue }),
             cups: totals.reduce(0) { $0 + $1.cups },
             daysWithData: dataDays.count,
             monthsFactor: monthsFactor,

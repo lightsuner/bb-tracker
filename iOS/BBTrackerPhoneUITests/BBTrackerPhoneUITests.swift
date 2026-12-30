@@ -114,6 +114,34 @@ final class BBTrackerPhoneUITests: XCTestCase {
         attach("6-error-point")
     }
 
+    /// График аналитики: ведение пальцем не прокручивает экран и не уводит «назад», прокрутка и нажатие работают.
+    func testChartScrubbing() {
+        app.terminate()
+        app.launchEnvironment["BBTRACKER_ANALYTICS_PERIOD"] = "last30Days"
+        app.launch()
+        app.buttons["analyticsButton"].tap()
+        let chart = app.descendants(matching: .any).matching(identifier: "chartScrubber").firstMatch
+        XCTAssertTrue(chart.waitForExistence(timeout: 5))
+        let period = app.buttons["analyticsPeriod"]
+        let top = period.frame.minY
+        func at(_ x: Double, _ y: Double = 0.5) -> XCUICoordinate { chart.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+
+        // Вправо и влево, сразу и после удержания: экран на месте, «назад» не сработало.
+        at(0.3).press(forDuration: 0.01, thenDragTo: at(0.9), withVelocity: 100, thenHoldForDuration: 0.1)
+        at(0.9).press(forDuration: 0.01, thenDragTo: at(0.3))
+        at(0.3).press(forDuration: 0.5, thenDragTo: at(0.8, 0.1))
+        XCTAssertTrue(chart.exists)
+        XCTAssertEqual(period.frame.minY, top, accuracy: 1)
+
+        // Нажатие закрепляет подсказку.
+        at(0.5).tap()
+        attach("7-chart-tooltip")
+
+        // Вверх по графику — обычная прокрутка.
+        at(0.5, 0.9).press(forDuration: 0.01, thenDragTo: at(0.5, -0.6))
+        XCTAssertLessThan(period.frame.minY, top - 50)
+    }
+
     /// Снимки экранов для глазной проверки: прикладываются к результатам тестов.
     func testScreenshots() {
         XCTAssertTrue(app.staticTexts["totalShare"].waitForExistence(timeout: 5))

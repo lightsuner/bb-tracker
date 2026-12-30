@@ -97,7 +97,11 @@ struct MoneyTests {
         #expect(Money.coefficient(0.52) == f.coefficient(0.52))
     }
 
-    @Test("Строка меню: вниз до целых евро", arguments: [(1_234.99, 1_234.0), (-0.5, -1.0), (-147.05, -148.0)])
+    @Test("Строка меню: вниз до целых евро, без ошибки на хвосте сложения", arguments: [
+        (1_234.99, 1_234.0), (-0.5, -1.0), (-147.05, -148.0),
+        (80.33 + 252.5 + 288.76 + 183.41, 805.0),  // в памяти 804,9999999999999
+        (-805.0000000000001, -805.0),
+    ])
     func floor(value: Double, expected: Double) {
         #expect(Money.eurFloor(value) == Formats().eur(expected))
     }

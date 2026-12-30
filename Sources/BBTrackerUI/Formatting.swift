@@ -102,8 +102,9 @@ public enum Money {
     /// Сумма с центами без знака «+»: `115,27 €`.
     public static func eurCentsPlain(_ value: Double) -> String { current.eurCents(value) }
 
-    /// Для строки меню: округление вниз до целых евро.
-    public static func eurFloor(_ value: Double) -> String { current.eur(value.rounded(.down)) }
+    /// Для строки меню: округление вниз до целых евро. Сначала до центов, как сумма в панели:
+    /// иначе `804,9999…` в панели — `805,00`, а здесь — `804`.
+    public static func eurFloor(_ value: Double) -> String { current.eur(ProfitFormula.cents(value).rounded(.down)) }
 
     public static func integer(_ value: Int) -> String { current.integer(value) }
 

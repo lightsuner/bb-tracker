@@ -60,6 +60,60 @@ struct AnalyticsTests {
         #expect(report.averageDayGain == 20)
     }
 
+    @Test("выручка без хвоста сложения: по месяцам и по точкам")
+    func revenueIsExactCents() {
+        let amounts = [322.01, 322.07, 161.42]
+        #expect(amounts.reduce(0, +) != 805.5)                              // в памяти 805,4999999999999
+        let range = DayRange(start: DayKey(year: 2026, month: 9, day: 1), end: DayKey(year: 2026, month: 11, day: 30))
+
+        // Одна точка, три месяца.
+        var single = PointHistory(name: point.name)
+        for (i, amount) in amounts.enumerated() {
+            single.months[MonthKey(year: 2026, month: 9 + i)] = MonthRecord(revenue: amount, cups: 1, params: params, complete: true)
+        }
+        let byMonth = Analytics.report(history: ProfitHistory(points: [point.id: single]), pointIDs: [point.id], range: range, calendar: utc)
+        #expect(byMonth.revenue == 805.5)
+        #expect(byMonth.points.first?.revenue == 805.5)
+
+        // Три точки, один день: итог и столбец дня.
+        let day = DayKey(year: 2026, month: 12, day: 10)
+        var points: [UUID: PointHistory] = [:]
+        let ids = amounts.map { _ in UUID() }
+        for (id, amount) in zip(ids, amounts) {
+            var h = PointHistory(name: "Riverside")
+            h.days[day] = DayRecord(revenue: amount, cups: 1, monthRevenue: amount, params: params)
+            points[id] = h
+        }
+        let byPoint = Analytics.report(history: ProfitHistory(points: points), pointIDs: ids, range: DayRange(start: day, end: day), calendar: utc)
+        #expect(byPoint.revenue == 805.5)
+        #expect(byPoint.bars.first?.revenue == 805.5)
+    }
+
+    @Test("ведение по графику: день под пальцем, в пустом месте — ближайший")
+    func nearestDay() {
+        func at(_ day: Int, _ hour: Int, month: Int = 12) -> Date {
+            DayKey(year: 2026, month: month, day: day).date(utc).addingTimeInterval(Double(hour) * 3600)
+        }
+        func d(_ day: Int, month: Int = 12) -> DayKey { DayKey(year: 2026, month: month, day: day) }
+        let days = [d(3), d(4), d(8)]                                     // 5–7 декабря данных нет
+        func nearest(_ date: Date) -> DayKey? { Analytics.nearest(to: date, in: days, granularity: .day, calendar: utc) }
+        #expect(nearest(at(4, 0)) == d(4))
+        #expect(nearest(at(4, 23)) == d(4))                               // конец дня — ещё этот день
+        #expect(nearest(at(6, 10)) == d(4))
+        #expect(nearest(at(6, 14)) == d(8))
+        #expect(nearest(at(1, 0)) == d(3))                                // за краями — крайние
+        #expect(nearest(at(30, 0)) == d(8))
+        #expect(Analytics.period(at: at(6, 10), in: days, granularity: .day, calendar: utc) == nil)   // мышь в пустом месте
+
+        // Месяцы разной длины: последний день января — январь.
+        let months = [d(1, month: 1), d(1, month: 2), d(1, month: 6)]
+        func nearestMonth(_ date: Date) -> DayKey? { Analytics.nearest(to: date, in: months, granularity: .month, calendar: utc) }
+        #expect(nearestMonth(at(31, 23, month: 1)) == months[0])
+        #expect(nearestMonth(at(10, 0, month: 3)) == months[1])
+        #expect(nearestMonth(at(20, 0, month: 5)) == months[2])
+        #expect(Analytics.nearest(to: at(1, 0), in: [], granularity: .day, calendar: utc) == nil)
+    }
+
     @Test("пропущенные дни: итог месяца из записи месяца")
     func missingDays() {
         let skip: Set<DayKey> = [DayKey(year: 2026, month: 12, day: 5), DayKey(year: 2026, month: 12, day: 6)]

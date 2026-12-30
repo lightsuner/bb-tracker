@@ -287,10 +287,11 @@ public final class Dashboard: ObservableObject {
         store.points.compactMap { point in lastSnapshots[point.id].map { (point, $0) } }
     }
 
-    /// Ваша доля по всем точкам на текущий момент, с минусами.
+    /// Ваша прибыль по всем точкам на текущий момент, с минусами: сумма уже округлённых сумм точек.
+    /// Округление до центов убирает хвост сложения (`804,9999…` вместо `805,00`).
     public var totalShare: Double? {
         let s = snapshots
-        return s.isEmpty ? nil : s.reduce(0) { $0 + $1.1.estimate.share }
+        return s.isEmpty ? nil : ProfitFormula.cents(s.reduce(0) { $0 + $1.1.estimate.share })
     }
 
     /// Прирост вашей прибыли за сегодня по всем точкам: сумма уже округлённых приростов точек.

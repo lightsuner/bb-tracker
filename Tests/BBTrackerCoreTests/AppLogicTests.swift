@@ -142,6 +142,25 @@ struct DashboardTests {
         #expect(!dashboard.isRefreshing)
     }
 
+    /// Прибыль точки здесь = 1 000 − порог (коэффициент 1, ваш % — 100).
+    @Test("Итог — ровно сумма центов точек, без хвоста сложения", arguments: [
+        ([699.99, 699.93, 795.08], 805.0),          // 300,01 + 300,07 + 204,92 — в памяти 804,9999999999999
+        ([795.08, 699.93, 699.99], 805.0),          // порядок точек не важен
+        ([1_300.01, 1_300.07, 1_204.92], -805.0),
+        ([999.9, 999.8, 1_000.3], 0.0),             // 0,1 + 0,2 − 0,3
+    ])
+    func totalIsExactCents(thresholds: [Double], expected: Double) async throws {
+        let server = StubServer(handler: momaHandler(revenueThisMonth: 1_000))
+        let points = thresholds.enumerated().map { i, threshold in
+            (CoffeePoint(name: "P\(i)", username: "u\(i)", threshold: threshold, sharePercent: 100, coefficient: 1), "p" as String?)
+        }
+        let dashboard = try make(server, points: points)
+        #expect(dashboard.totalShare == nil)        // данных ещё нет
+        await dashboard.refresh()
+        #expect(dashboard.lastSnapshots.count == thresholds.count)
+        #expect(dashboard.totalShare == expected)
+    }
+
     @Test("Выручка в кронах: курсы ЕЦБ загружаются и пересчитываются")
     func ratesOnlyWhenNeeded() async throws {
         let base = momaHandler()
