@@ -73,6 +73,8 @@ public actor MoMaClient {
     ]
     static let widgetMachines = 43
     static let widgetSales = 53
+    static let widgetHourly = 23
+    static let widgetByPeriod = 193
     static let screenTypeId = 1
 
     private let baseURL: URL
@@ -214,6 +216,41 @@ public actor MoMaClient {
             throw MoMaError.badResponse(L.moMaWidgetNoSales(Self.widgetSales))
         }
         return DashboardData(machines: WidgetParsing.machineStatus(from: m), sales: sales, entityId: entityId)
+    }
+
+    /// Продажи за последние 24 часа по часам (виджет 23).
+    public func fetchHourlySales() async throws -> [HourlySales] {
+        guard let sales = WidgetParsing.hourlySales(from: try await fetchWidget(Self.widgetHourly)) else {
+            throw MoMaError.badResponse(L.moMaWidget(Self.widgetHourly))
+        }
+        return sales
+    }
+
+    /// Продажи Credit Card по дням, а за год — по месяцам (виджет 193).
+    public func fetchDailySales(_ period: SalesHistoryPeriod) async throws -> [DailyCardSales] {
+        try await ensureSession()
+        let filters: [[String: Any]] = [
+            ["name": "with_cash", "value": "0", "type": "bit", "caption": ""],
+            ["name": "is_split_payment", "value": "1", "type": "bit", "caption": ""],
+            ["name": "time_period", "value": String(period.rawValue), "type": "int", "caption": "Time Period:\(period.caption)"],
+        ]
+        let body: [String: Any] = [
+            "screenTypeId": Self.screenTypeId,
+            "entityId": entityId ?? 0,
+            "widgetTypeId": Self.widgetByPeriod,
+            "widgetOrder": await layout()[Self.widgetByPeriod]?.order ?? 5,
+            "seriesProperties": [Any](),
+            "gridLines": [Any](),
+            "filters": filters,
+        ]
+        let (status, data) = try await authorizedRequest("POST", "/v1/dashboard/get-widget-data", body: body)
+        guard (200..<300).contains(status) else {
+            throw MoMaError.http(path: L.moMaWidget(Self.widgetByPeriod), status: status, body: redactedSnippet(data))
+        }
+        guard let json = try? JSONSerialization.jsonObject(with: data), let sales = WidgetParsing.dailySales(from: json) else {
+            throw MoMaError.badResponse(L.moMaWidget(Self.widgetByPeriod))
+        }
+        return sales
     }
 
     private func layout() async -> [Int: WidgetParsing.WidgetLayout] {

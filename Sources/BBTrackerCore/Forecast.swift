@@ -2,7 +2,7 @@ import Foundation
 
 /// Чего ждать от точки в обычный день: средняя выручка по дням недели за последние 8 недель
 /// истории (без праздников и рождественских каникул) и разброс дней вокруг неё, темп последних дней,
-/// а в праздник и на каникулах — какая доля обычного дня. Строится из истории приложения (`ForecastModel.make`);
+/// а в праздник, на каникулах, в сессию и летом — какая доля обычного дня. Строится из истории приложения (`ForecastModel.make`);
 /// виджет iPhone истории не видит и получает модель готовой через `WidgetSettings`.
 public struct ForecastModel: Codable, Equatable, Sendable {
     /// Ожидаемая выручка за день по дням недели, €: индекс — `weekday − 1` (`Calendar`: 1 — воскресенье).
@@ -19,6 +19,11 @@ public struct ForecastModel: Codable, Equatable, Sendable {
     public var pace: Double?
     /// Насколько каникулы лучше или хуже ожидаемых долей (`breakShare`), по уже прошедшим дням каникул. `nil` — 1.
     public var breakScale: Double?
+    /// Доля рабочего дня, проданная к началу каждого часа (`DayCurve`, 25 чисел). `nil` — часов мало: сегодня ждём до обычного дня.
+    public var dayCurve: [Double]?
+    /// Доли частей учебного года от дня семестра (`SeasonShares`), индекс — `SchoolPhase.rawValue`. С ними
+    /// `weekdayRevenue` — день семестра. `nil` — прошлых месяцев мало: поправки на сезон нет.
+    public var phaseShares: [Double]?
 
     /// Сколько последних дней истории смотреть.
     public static let windowDays = 56
@@ -42,40 +47,48 @@ public struct ForecastModel: Codable, Equatable, Sendable {
     static let holidayWindowDays = 400
 
     public init(weekdayRevenue: [Double], daySpread: Double, sampleCount: Int, holidayFactor: Double? = nil,
-                pace: Double? = nil, breakScale: Double? = nil) {
+                pace: Double? = nil, breakScale: Double? = nil, dayCurve: [Double]? = nil, phaseShares: [Double]? = nil) {
         self.weekdayRevenue = weekdayRevenue
         self.daySpread = daySpread
         self.sampleCount = sampleCount
         self.holidayFactor = holidayFactor
         self.pace = pace
         self.breakScale = breakScale
+        self.dayCurve = dayCurve
+        self.phaseShares = phaseShares
     }
 
     /// Модель по дням до `today` (сам сегодняшний день не полный — не берём). `nil` — мало истории.
     /// Праздники `holidays` и каникулы в средние дней недели не идут: по ним считаются `holidayFactor` и `breakScale`.
-    public static func make(days: [DayKey: DayRecord], today: DayKey, holidays: HolidayCountry? = nil,
-                            calendar: Calendar = .current) -> ForecastModel? {
+    /// `hours` — продажи по часам для `dayCurve`, `monthCups` — чашки прошлых месяцев для `phaseShares`.
+    public static func make(days: [DayKey: DayRecord], hours: [DayKey: DayHours] = [:], monthCups: [MonthKey: Int] = [:], today: DayKey,
+                            holidays: HolidayCountry? = nil, calendar: Calendar = .current) -> ForecastModel? {
         let start = today.adding(days: -windowDays, calendar: calendar)
         let isHoliday = { (day: DayKey) in holidays?.isHoliday(day, calendar: calendar) ?? false }
         let isBreak = { (day: DayKey) in holidays != nil && HolidayCountry.isWinterBreak(day, calendar: calendar) }
-        let samples = days.filter { $0.key >= start && $0.key < today && !isHoliday($0.key) && !isBreak($0.key) }
+        var samples = days.filter { $0.key >= start && $0.key < today && !isHoliday($0.key) && !isBreak($0.key) }
             .sorted { $0.key < $1.key }
-            .map { (weekday: calendar.component(.weekday, from: $0.key.date(calendar)), revenue: $0.value.revenue) }
+            .map { Sample(day: $0.key, weekday: calendar.component(.weekday, from: $0.key.date(calendar)), revenue: $0.value.revenue) }
         guard samples.count >= minDays else { return nil }
-        let mean = samples.reduce(0) { $0 + $1.revenue } / Double(samples.count)
-        var weekday = [Double](repeating: mean, count: 7)
-        for index in 0..<7 {
-            let values = samples.filter { $0.weekday == index + 1 }.map(\.revenue)
-            // Мало дней — доверяем им частично: недостающие «дни» — общее среднее.
-            let missing = max(0, weekdayWeight - Double(values.count))
-            weekday[index] = (values.reduce(0, +) + mean * missing) / (Double(values.count) + missing)
+        // Сезон: доли по прошлым месяцам, а дни окна приводим к дням семестра — дальше всё считается без сезона.
+        let shares = holidays.flatMap {
+            SeasonShares.make(monthCups: monthCups, weekdays: weekdayMeans(samples), today: today, holidays: $0, calendar: calendar)
         }
+        if let shares {
+            for index in samples.indices {
+                samples[index].revenue /= shares[SchoolPhase.of(samples[index].day, calendar: calendar).rawValue]
+            }
+        }
+        let mean = samples.reduce(0) { $0 + $1.revenue } / Double(samples.count)
+        let weekday = weekdayMeans(samples)
         let squares = samples.reduce(0) { sum, sample in
             let delta = sample.revenue - weekday[sample.weekday - 1]
             return sum + delta * delta
         }
         let spread = (squares / Double(samples.count - 1)).squareRoot()
         var model = ForecastModel(weekdayRevenue: weekday, daySpread: spread, sampleCount: samples.count)
+        model.phaseShares = shares
+        model.dayCurve = DayCurve.make(hours: hours, today: today, holidays: holidays, calendar: calendar)
         // Темп: последние обычные дни против ожидаемых.
         let recent = samples.suffix(paceDays)
         let base = mean * paceWeight
@@ -87,7 +100,7 @@ public struct ForecastModel: Codable, Equatable, Sendable {
         let ratios = days.filter { $0.key >= holidayStart && $0.key < today && isHoliday($0.key) }
             .filter { day, _ in (2...6).contains(calendar.component(.weekday, from: day.date(calendar))) }
             .compactMap { day, record -> Double? in
-                let usual = model.weekdayExpected(on: day, calendar: calendar)
+                let usual = model.weekdayExpected(on: day, calendar: calendar) * model.phaseShare(on: day, calendar: calendar)
                 return usual > 0 ? record.revenue / usual : nil
             }
         if !ratios.isEmpty {
@@ -105,6 +118,28 @@ public struct ForecastModel: Codable, Equatable, Sendable {
         return model
     }
 
+    private struct Sample {
+        var day: DayKey
+        var weekday: Int
+        var revenue: Double
+    }
+
+    /// Средняя выручка по дням недели. Мало дней — доверяем им частично: недостающие «дни» — общее среднее.
+    private static func weekdayMeans(_ samples: [Sample]) -> [Double] {
+        let mean = samples.reduce(0) { $0 + $1.revenue } / Double(max(samples.count, 1))
+        return (1...7).map { weekday in
+            let values = samples.filter { $0.weekday == weekday }.map(\.revenue)
+            let missing = max(0, weekdayWeight - Double(values.count))
+            return (values.reduce(0, +) + mean * missing) / (Double(values.count) + missing)
+        }
+    }
+
+    /// Доля дня по части учебного года: семестр — 1, нет данных о сезонах — тоже 1.
+    func phaseShare(on day: DayKey, calendar: Calendar) -> Double {
+        guard let phaseShares, phaseShares.count == SchoolPhase.allCases.count else { return 1 }
+        return phaseShares[SchoolPhase.of(day, calendar: calendar).rawValue]
+    }
+
     /// Ожидаемая доля обычного дня в день каникул.
     static func breakShare(_ day: DayKey) -> Double {
         day.month == 12 && day.day < 24 ? breakShareBefore : breakShareAfter
@@ -118,9 +153,11 @@ public struct ForecastModel: Codable, Equatable, Sendable {
     /// Доля обычного дня недели: праздник страны `holidays`, каникулы или обычный день в текущем темпе.
     func dayShare(on day: DayKey, holidays: HolidayCountry?, calendar: Calendar) -> Double {
         guard let holidays else { return pace ?? 1 }
-        if holidays.isHoliday(day, calendar: calendar) { return holidayFactor ?? Self.defaultHolidayFactor }
+        if holidays.isHoliday(day, calendar: calendar) {
+            return (holidayFactor ?? Self.defaultHolidayFactor) * phaseShare(on: day, calendar: calendar)
+        }
         if HolidayCountry.isWinterBreak(day, calendar: calendar) { return Self.breakShare(day) * (breakScale ?? 1) }
-        return pace ?? 1
+        return (pace ?? 1) * phaseShare(on: day, calendar: calendar)
     }
 
     /// Ожидаемая выручка дня: в праздник и на каникулах — доля обычного дня.
@@ -169,7 +206,8 @@ public struct ProfitForecast: Codable, Equatable, Sendable {
 /// Прогноз вашей прибыли на конец месяца.
 ///
 ///     выручка к концу месяца = выручка за месяц на сейчас
-///                            + сколько ещё ждём сегодня (обычный такой день недели − уже за сегодня, не меньше 0)
+///                            + сколько ещё ждём сегодня (по ходу дня, `DayCurve.rest`; пока часов мало —
+///                              обычный такой день недели − уже за сегодня, не меньше 0)
 ///                            + обычная выручка каждого оставшегося дня (по его дню недели и темпу последних дней)
 ///     прибыль = по той же формуле с порогом (`ProfitFormula`)
 ///
@@ -178,9 +216,10 @@ public struct ProfitForecast: Codable, Equatable, Sendable {
 /// Праздники Чехии и Словакии (`HolidayCountry`, по валюте точки) — малая доля обычного дня
 /// (по прошедшим праздникам в истории, пока их нет — 10%), и в средних они считаются этой долей дня.
 /// Рождественские каникулы (`HolidayCountry.isWinterBreak`) — тоже доля обычного дня (`ForecastModel.breakShare`).
+/// Сессия, лето и начало сентября (`SchoolPhase`) — доля дня семестра, своя у каждой точки (`SeasonShares`).
 /// Разброс выручки к концу месяца складывается из трёх частей: дни случайно выше или ниже обычного,
 /// неточное «обычно» (мало дней в истории) и сдвиги, которых модель не видит (праздники, погода) — 5% оставшейся выручки,
-/// а на каникулах, где своих данных почти нет, — 50%.
+/// для другой части учебного года — 12%, а на каникулах, где своих данных почти нет, — 50%.
 /// Формула линейна по выручке, поэтому разброс прибыли = разброс выручки × коэффициент × ваш %.
 public enum Forecast {
     /// Без модели среднее за месяц берём, когда прошло хотя бы столько полных дней.
@@ -189,9 +228,13 @@ public enum Forecast {
     static let fallbackSpread = 0.3
     /// Сдвиг, которого модель не видит, — доля ожидаемой оставшейся выручки.
     static let driftShare = 0.05
+    /// То же для дней другой части учебного года, чем сегодня: на 11 прошлых месяцах средняя ошибка была около 9%.
+    static let seasonDriftShare = 0.12
     /// То же для дней рождественских каникул: доли там — оценка.
     static let breakDriftShare = 0.5
 
+    /// `asOf` — когда получены продажи (`nil` — сейчас): без сети время идёт, а продажи стоят,
+    /// и по часам «сейчас» день выглядел бы слабым.
     public static func point(
         model: ForecastModel?,
         monthRevenue: Double,
@@ -200,6 +243,7 @@ public enum Forecast {
         params: ProfitParams,
         holidays: HolidayCountry? = nil,
         now: Date,
+        asOf: Date? = nil,
         calendar: Calendar = .current
     ) -> ProfitForecast? {
         let today = DayKey(now, calendar: calendar)
@@ -239,24 +283,47 @@ public enum Forecast {
             spread = average * fallbackSpread
         }
 
-        let restToday = max(expected(today) - todayRevenue, 0)
-        // Неизвестных дней: оставшиеся целиком и половина сегодняшнего, если он ещё идёт. Слабый день и разброс даёт меньше.
-        var unknownDays = restToday > 0 ? 0.5 * weight(today) : 0
-        var squaredDays = restToday > 0 ? 0.5 * weight(today) * weight(today) : 0
+        let soldAt = asOf ?? now
+        // По ходу дня — только в рабочий день, не праздник, и если продажи получены сегодня.
+        let isHoliday = holidays?.isHoliday(today, calendar: calendar) ?? false
+        let shareNow: Double? = model?.dayCurve.flatMap { curve in
+            guard !isHoliday, DayCurve.isWorkday(today, calendar: calendar), DayKey(soldAt, calendar: calendar) == today else { return nil }
+            return DayCurve.share(curve, at: soldAt, calendar: calendar)
+        }
+        let restToday: Double
+        // Неизвестная часть сегодняшнего дня: по часам — непроданная доля, без них — половина, если он ещё идёт.
+        let unknownToday: Double
+        if let shareNow {
+            restToday = DayCurve.rest(expected: expected(today), sold: todayRevenue, share: shareNow)
+            unknownToday = 1 - shareNow
+        } else {
+            restToday = max(expected(today) - todayRevenue, 0)
+            unknownToday = restToday > 0 ? 0.5 : 0
+        }
+        // Неизвестных дней: оставшиеся целиком и часть сегодняшнего. Слабый день и разброс даёт меньше.
+        var unknownDays = unknownToday * weight(today)
+        var squaredDays = unknownToday * weight(today) * weight(today)
         var rest = restToday
         var breakRest = isBreak(today) ? restToday : 0
+        var seasonRest = 0.0
+        let phase = SchoolPhase.of(today, calendar: calendar)
+        let isOtherSeason = { (day: DayKey) in model?.phaseShares != nil && SchoolPhase.of(day, calendar: calendar) != phase }
         var day = today
         for _ in 0..<max(daysLeft, 0) {
             day = day.adding(days: 1, calendar: calendar)
             rest += expected(day)
-            if isBreak(day) { breakRest += expected(day) }
+            if isBreak(day) {
+                breakRest += expected(day)
+            } else if isOtherSeason(day) {
+                seasonRest += expected(day)
+            }
             unknownDays += weight(day)
             squaredDays += weight(day) * weight(day)
         }
         let revenue = monthRevenue + rest
         let daily = spread * spread * squaredDays
         let mean = spread * unknownDays / Double(max(samples, 1)).squareRoot()
-        let drift = driftShare * (rest - breakRest) + breakDriftShare * breakRest
+        let drift = driftShare * (rest - breakRest - seasonRest) + seasonDriftShare * seasonRest + breakDriftShare * breakRest
         let revenueSpread = (daily + mean * mean + drift * drift).squareRoot()
         let share = params.estimate(monthRevenue: revenue).share
         let shareSpread = revenueSpread * params.coefficient * params.sharePercent / 100

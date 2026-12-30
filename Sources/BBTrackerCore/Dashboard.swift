@@ -212,6 +212,14 @@ public final class Dashboard: ObservableObject {
     public let configuration: Configuration
     private let rates: ExchangeRateService
     private var clients: [UUID: (signature: String, client: MoMaClient)] = [:]
+    /// Когда получен снимок точки: прогнозу нужно время продаж, а не «сейчас».
+    private var snapshotDates: [UUID: Date] = [:]
+    /// Когда последний раз просили продажи по часам (и неудачно тоже — не долбим сервер).
+    private var hourlyRequests: [UUID: Date] = [:]
+    /// Последние модели прогноза и данные, по которым они посчитаны.
+    private var forecastCache: [UUID: (inputs: ForecastInputs, model: ForecastModel?)] = [:]
+    /// В какой день последний раз просили продажи по дням.
+    private var dailyRequests: [UUID: DayKey] = [:]
     private var refreshAgain = false
     private var timer: Timer?
     /// Пауза, пока Mac спит или экран выключен: не ходим в сеть впустую.
@@ -301,7 +309,8 @@ public final class Dashboard: ObservableObject {
             lastMonthRevenue: snapshot.periods[.lastMonth]?.revenue,
             params: ProfitParams(point),
             holidays: HolidayCountry(currencies: snapshot.currencies),
-            now: now
+            now: now,
+            asOf: snapshotDates[point.id]
         )
     }
 
@@ -312,6 +321,14 @@ public final class Dashboard: ObservableObject {
         return Forecast.total(forecasts.compactMap { $0 })
     }
 
+    private struct ForecastInputs: Equatable {
+        var days: [DayKey: DayRecord]
+        var hours: [DayKey: DayHours]
+        var monthCups: [MonthKey: Int]
+        var today: DayKey
+        var holidays: HolidayCountry?
+    }
+
     /// Модели прогноза из истории (без истории — остаются готовые, переданные в `init`).
     /// Праздники — по стране точки из валюты её выручки (`snapshots`, до публикации — новые снимки).
     private func updateForecastModels(snapshots: [UUID: PointSnapshot]? = nil) {
@@ -320,11 +337,16 @@ public final class Dashboard: ObservableObject {
         let today = DayKey(now)
         var models: [UUID: ForecastModel] = [:]
         for point in store.points {
-            if let days = history.history.points[point.id]?.days,
-               let model = ForecastModel.make(days: days, today: today,
-                                              holidays: snapshots[point.id].flatMap { HolidayCountry(currencies: $0.currencies) }) {
-                models[point.id] = model
+            guard let past = history.history.points[point.id] else { continue }
+            // Модель зависит только от прошлых дней, а обновления идут весь день: без новых данных не пересчитываем.
+            let inputs = ForecastInputs(days: past.days.filter { $0.key < today }, hours: past.hours, monthCups: past.monthCups, today: today,
+                                        holidays: snapshots[point.id].flatMap { HolidayCountry(currencies: $0.currencies) })
+            if forecastCache[point.id]?.inputs != inputs {
+                let model = ForecastModel.make(days: inputs.days, hours: inputs.hours, monthCups: inputs.monthCups, today: today,
+                                               holidays: inputs.holidays)
+                forecastCache[point.id] = (inputs, model)
             }
+            models[point.id] = forecastCache[point.id]?.model
         }
         forecastModels = models
     }
@@ -476,6 +498,7 @@ public final class Dashboard: ObservableObject {
                     let snapshot = try PointSnapshot.make(point: point, data: data, rates: fx)
                     newStates[id] = .ok(snapshot)
                     newSnapshots[id] = snapshot
+                    snapshotDates[id] = now
                     fresh.append((point, snapshot))
                 } catch {
                     newStates[id] = .failed(UserError(error))
@@ -498,7 +521,72 @@ public final class Dashboard: ObservableObject {
         if newStates != states { states = newStates }
         if newSnapshots != lastSnapshots { lastSnapshots = newSnapshots }
         if newAuth != auth { auth = newAuth }
+        await collectDetails(for: fresh.map(\.0))
     }
+
+    /// Дополнительные данные для истории и прогноза, после обычного обновления и только у точек, где оно удалось:
+    /// - продажи по часам (виджет 23) — раз в `hourlyInterval`;
+    /// - продажи по дням (виджет 193) — при запуске и раз в день: дописать дни, когда приложение не работало;
+    /// - итоги месяцев за этот и прошлый год (он же) — один раз и потом раз в месяц: сезоны для прогноза.
+    /// Ошибка не показывается: всё остальное считается и без них. В виджете iPhone истории нет — и запросов нет.
+    private func collectDetails(for points: [CoffeePoint]) async {
+        guard let history, !isMock else { return }
+        let time = now
+        let today = DayKey(time)
+        var loaded: [Details] = []
+        await withTaskGroup(of: Details.self) { group in
+            for point in points {
+                let hours = hourlyRequests[point.id].map { time.timeIntervalSince($0) >= Self.hourlyInterval } ?? true
+                let days = dailyRequests[point.id] != today
+                guard hours || days, let client = clients[point.id]?.client else { continue }
+                if hours { hourlyRequests[point.id] = time }
+                if days { dailyRequests[point.id] = today }
+                let lastMonth = history.history.points[point.id]?.needsLastMonth(today: today) ?? false
+                let years = history.history.points[point.id]?.missingMonthTotals(today: today) ?? []
+                group.addTask {
+                    var details = Details(point: point)
+                    if hours { details.hourly = (try? await client.fetchHourlySales()) ?? [] }
+                    if days, let sales = try? await client.fetchDailySales(.last30Days) {
+                        details.daily = sales
+                        if lastMonth, let more = try? await client.fetchDailySales(.lastMonth) {
+                            // Общие дни — из месяца: первый день «последних 30» сервер мог отдать не целиком.
+                            let known = Set(more.map(\.day))
+                            details.daily = more + sales.filter { !known.contains($0.day) }
+                        }
+                    }
+                    if days {
+                        for year in years { details.months += (try? await client.fetchDailySales(year)) ?? [] }
+                    }
+                    return details
+                }
+            }
+            for await details in group { loaded.append(details) }
+        }
+        guard loaded.contains(where: { !$0.hourly.isEmpty || !$0.daily.isEmpty || !$0.months.isEmpty }) else { return }
+        let needsRates = loaded.contains { details in
+            details.hourly.contains { $0.currency != "EUR" && $0.amount != 0 } || details.daily.contains { $0.currency != "EUR" && $0.amount != 0 }
+        }
+        let fx = needsRates ? try? await rates.latest() : nil
+        let convert: (Double, String) -> Double? = { amount, currency in
+            currency == "EUR" ? amount : fx?.toEUR(amount, currency: currency)
+        }
+        for details in loaded {
+            history.record(hourly: details.hourly, for: details.point, now: time, convert: convert)
+            history.record(monthTotals: details.months, for: details.point, now: time)
+            history.repair(details.daily, for: details.point, now: time, convert: convert)
+        }
+        updateForecastModels()
+    }
+
+    private struct Details: Sendable {
+        var point: CoffeePoint
+        var hourly: [HourlySales] = []
+        var daily: [DailyCardSales] = []
+        var months: [DailyCardSales] = []
+    }
+
+    /// Виджет 23 отдаёт последние 24 часа, поэтому раз в 3 часа хватает с запасом на сон Mac.
+    static let hourlyInterval: TimeInterval = 3 * 3600
 
     /// Клиент пересоздаётся, если поменялся логин или пароль.
     private func client(for point: CoffeePoint) throws -> MoMaClient? {

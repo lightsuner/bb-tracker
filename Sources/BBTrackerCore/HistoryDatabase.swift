@@ -7,8 +7,10 @@ import SQLite3
 ///     days(point_id, day 'YYYY-MM-DD', выручка, чашки, выручка с начала месяца, прибыль точки и ваша
 ///          с начала месяца, прирост точки и ваш, порог, коэффициент, ваш %)
 ///     months(point_id, month 'YYYY-MM', выручка, чашки, прибыль точки, ваша, приросты, настройки, complete)
+///     hours(point_id, day, hour 0…23, выручка, чашки) — закончившиеся часы, с версии 2
+///     month_cups(point_id, month, чашки) — итоги прошлых месяцев с сервера для сезонов прогноза, с версии 3
 ///
-/// Схема — `PRAGMA user_version` (сейчас 1). Все обращения идут по одной последовательной очереди:
+/// Схема — `PRAGMA user_version` (сейчас 3; каждая версия только добавляла таблицу). Все обращения идут по одной последовательной очереди:
 /// чтение при запуске — синхронно, запись изменившихся строк — в фоне, одной транзакцией.
 final class HistoryDatabase: @unchecked Sendable {
     struct Failure: Error, CustomStringConvertible {
@@ -21,7 +23,7 @@ final class HistoryDatabase: @unchecked Sendable {
         var isCorrupt: Bool { code == SQLITE_NOTADB || code == SQLITE_CORRUPT }
     }
 
-    static let schemaVersion: Int32 = 1
+    static let schemaVersion: Int32 = 3
 
     let url: URL
     private var db: OpaquePointer?
@@ -114,6 +116,20 @@ final class HistoryDatabase: @unchecked Sendable {
                 complete INTEGER NOT NULL,
                 PRIMARY KEY (point_id, month)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS hours (
+                point_id TEXT NOT NULL,
+                day TEXT NOT NULL,
+                hour INTEGER NOT NULL,
+                revenue REAL NOT NULL,
+                cups INTEGER NOT NULL,
+                PRIMARY KEY (point_id, day, hour)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS month_cups (
+                point_id TEXT NOT NULL,
+                month TEXT NOT NULL,
+                cups INTEGER NOT NULL,
+                PRIMARY KEY (point_id, month)
+            ) WITHOUT ROWID;
             PRAGMA user_version = \(Self.schemaVersion);
             COMMIT;
             """)
@@ -155,9 +171,22 @@ final class HistoryDatabase: @unchecked Sendable {
                 )
                 history.points[id, default: PointHistory(name: "")].months[month] = record
             }
+            try select("SELECT point_id, month, cups FROM month_cups") { row in
+                guard let id = UUID(uuidString: row.text(0)), let month = MonthKey(row.text(1)) else { return }
+                history.points[id, default: PointHistory(name: "")].monthCups[month] = row.int(2)
+            }
+            // Часов много, а прогнозу нужны последние полгода (`DayCurve.windowDays`): старые остаются в базе, но в память не читаются.
+            try select("SELECT point_id, day, hour, revenue, cups FROM hours WHERE day >= date('now', '-\(Self.hoursLoadedDays) days')") { row in
+                guard let id = UUID(uuidString: row.text(0)), let day = DayKey(row.text(1)) else { return }
+                history.points[id, default: PointHistory(name: "")].hours[day, default: DayHours()][row.int(2)] =
+                    HourRecord(revenue: row.double(3), cups: row.int(4))
+            }
             return history
         }
     }
+
+    /// За сколько последних дней читать часы.
+    static let hoursLoadedDays = 190
 
     // MARK: - Запись
 
@@ -201,6 +230,14 @@ final class HistoryDatabase: @unchecked Sendable {
                     s.bind(7, r.gain.pointProfit); s.bind(8, r.gain.share)
                     s.bind(9, r.params.threshold); s.bind(10, r.params.coefficient); s.bind(11, r.params.sharePercent)
                     s.bind(12, r.complete ? 1 : 0)
+                }
+                try run("INSERT OR REPLACE INTO hours (point_id, day, hour, revenue, cups) VALUES (?, ?, ?, ?, ?)", rows: changes.hours) { s, row in
+                    let (id, day, hour, r) = row
+                    s.bind(1, id.uuidString); s.bind(2, day.description); s.bind(3, hour)
+                    s.bind(4, r.revenue); s.bind(5, r.cups)
+                }
+                try run("INSERT OR REPLACE INTO month_cups (point_id, month, cups) VALUES (?, ?, ?)", rows: changes.monthCups) { s, row in
+                    s.bind(1, row.0.uuidString); s.bind(2, row.1.description); s.bind(3, row.2)
                 }
                 try exec("COMMIT")
             } catch {

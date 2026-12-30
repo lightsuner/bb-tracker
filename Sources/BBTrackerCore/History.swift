@@ -189,11 +189,17 @@ public struct PointHistory: Equatable, Sendable {
     public var name: String
     public var days: [DayKey: DayRecord] = [:]
     public var months: [MonthKey: MonthRecord] = [:]
+    /// Закончившиеся часы по дням — для прогноза (`DayCurve`).
+    public var hours: [DayKey: DayHours] = [:]
+    /// Чашки за прошлые месяцы с сервера, до двух лет — для сезонов прогноза (`SeasonShares`). Отдельно от `months`:
+    /// порога и % за те месяцы приложение не знает, и в аналитике их нет.
+    public var monthCups: [MonthKey: Int] = [:]
 
-    public init(name: String, days: [DayKey: DayRecord] = [:], months: [MonthKey: MonthRecord] = [:]) {
+    public init(name: String, days: [DayKey: DayRecord] = [:], months: [MonthKey: MonthRecord] = [:], hours: [DayKey: DayHours] = [:]) {
         self.name = name
         self.days = days
         self.months = months
+        self.hours = hours
     }
 
     /// Самый ранний день с данными (у месяца — его первое число).
@@ -277,8 +283,10 @@ struct HistoryChanges: Sendable {
     var names: [(UUID, String)] = []
     var days: [(UUID, DayKey, DayRecord)] = []
     var months: [(UUID, MonthKey, MonthRecord)] = []
+    var hours: [(UUID, DayKey, Int, HourRecord)] = []
+    var monthCups: [(UUID, MonthKey, Int)] = []
 
-    var isEmpty: Bool { names.isEmpty && days.isEmpty && months.isEmpty }
+    var isEmpty: Bool { names.isEmpty && days.isEmpty && months.isEmpty && hours.isEmpty && monthCups.isEmpty }
 
     /// `self`, затем `newer` (строки `newer` пишутся позже и заменяют те же ключи).
     func merged(with newer: HistoryChanges) -> HistoryChanges {
@@ -286,6 +294,8 @@ struct HistoryChanges: Sendable {
         result.names += newer.names
         result.days += newer.days
         result.months += newer.months
+        result.hours += newer.hours
+        result.monthCups += newer.monthCups
         return result
     }
 
@@ -297,6 +307,12 @@ struct HistoryChanges: Sendable {
             if before?.name != point.name { names.append((id, point.name)) }
             for (day, record) in point.days where before?.days[day] != record { days.append((id, day, record)) }
             for (month, record) in point.months where before?.months[month] != record { months.append((id, month, record)) }
+            for (month, cups) in point.monthCups where before?.monthCups[month] != cups { monthCups.append((id, month, cups)) }
+            for (day, record) in point.hours where before?.hours[day] != record {
+                for hour in 0..<24 {
+                    if let value = record[hour], before?.hours[day]?[hour] != value { hours.append((id, day, hour, value)) }
+                }
+            }
         }
     }
 }
@@ -363,6 +379,45 @@ public final class HistoryStore: ObservableObject {
             changed = updated.record(point: point, snapshot: snapshot, now: now, calendar: calendar) || changed
         }
         guard changed else { return }
+        save(updated)
+    }
+
+    /// Записать продажи по часам точки (виджет 23). `convert` — сумма в евро.
+    public func record(hourly sales: [HourlySales], for point: CoffeePoint, now: Date, calendar: Calendar = .current,
+                       convert: (Double, String) -> Double?) {
+        if database == nil { open() }
+        var updated = history
+        updated.points[point.id, default: PointHistory(name: point.name)].record(hourly: sales, now: now, calendar: calendar, convert: convert)
+        guard updated != history else { return }
+        save(updated)
+    }
+
+    /// Дописать пропущенные и исправить неполные дни точки (виджет 193). `convert` — сумма в евро; нет курса — ничего не меняем.
+    public func repair(_ sales: [DailyCardSales], for point: CoffeePoint, now: Date, calendar: Calendar = .current,
+                       convert: (Double, String) -> Double?) {
+        var days: [DayKey: PeriodSales] = [:]
+        for row in sales {
+            guard let revenue = row.amount == 0 ? 0 : convert(row.amount, row.currency) else { return }
+            var day = days[row.day] ?? PeriodSales(revenue: 0, cups: 0)
+            day.revenue += revenue
+            day.cups += row.transactions
+            days[row.day] = day
+        }
+        var updated = history
+        updated.points[point.id]?.repair(sales: days, today: DayKey(now, calendar: calendar), calendar: calendar)
+        guard updated != history else { return }
+        save(updated)
+    }
+
+    /// Итоги прошлых месяцев точки (виджет 193 за год).
+    public func record(monthTotals sales: [DailyCardSales], for point: CoffeePoint, now: Date, calendar: Calendar = .current) {
+        var updated = history
+        updated.points[point.id]?.record(monthTotals: sales, today: DayKey(now, calendar: calendar))
+        guard updated != history else { return }
+        save(updated)
+    }
+
+    private func save(_ updated: ProfitHistory) {
         let changes = HistoryChanges(from: history, to: updated)
         history = updated
         database?.write(changes)
